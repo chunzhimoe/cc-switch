@@ -14,6 +14,12 @@ import {
 import { cn } from "@/lib/utils";
 export type PricingModelSourceOption = "inherit" | "request" | "response";
 
+export function normalizePricingSource(
+  value?: string | null,
+): PricingModelSourceOption {
+  return value === "request" || value === "response" ? value : "inherit";
+}
+
 interface ProviderPricingConfig {
   enabled: boolean;
   costMultiplier?: string;

@@ -71,7 +71,7 @@ pub(crate) fn prepare_switch(
     let guard = acquire_switch_lock(&SWITCH_LOCK)?;
     let provider = state
         .db
-        .get_provider_by_id(provider_id, AppType::Windsurf.as_str())?
+        .get_provider_by_id(provider_id, &AppType::Windsurf)?
         .ok_or_else(|| AppError::InvalidInput("Windsurf provider no longer exists".to_string()))?;
     let account_id = provider_account_id(&provider)?;
     let profile_dir = paths::user_data_dir()?;
@@ -124,7 +124,7 @@ impl PreparedSwitch {
     fn validate_target(&self, state: &AppState) -> Result<(), AppError> {
         let provider = state
             .db
-            .get_provider_by_id(&self.provider_id, AppType::Windsurf.as_str())?
+            .get_provider_by_id(&self.provider_id, &AppType::Windsurf)?
             .ok_or_else(target_changed)?;
         if provider_account_id(&provider)? != self.account.id
             || paths::user_data_dir()? != self.profile_dir
@@ -159,7 +159,7 @@ impl PreparedSwitch {
             .map_err(registration_error)?;
         state
             .db
-            .set_current_provider(AppType::Windsurf.as_str(), &self.provider_id)
+            .set_current_provider(&AppType::Windsurf, &self.provider_id)
             .map_err(registration_error)?;
         account::mark_last_used(&self.account.id).map_err(registration_error)?;
 

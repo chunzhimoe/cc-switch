@@ -157,17 +157,24 @@ fn merge_windsurf_spec(existing: Option<&Value>, replacement: &Value) -> Value {
     Value::Object(merged)
 }
 
-pub fn sync_single_server_to_windsurf(
-    _config: &MultiAppConfig,
-    id: &str,
-    server_spec: &Value,
-) -> Result<(), AppError> {
+pub fn sync_single_server_to_windsurf(id: &str, server_spec: &Value) -> Result<(), AppError> {
     let path = get_windsurf_mcp_config_path()?;
     let replacement = convert_to_windsurf_format(server_spec)?;
     let mut document = read_document(&path)?;
     let servers = mcp_servers_mut(&mut document)?;
     let merged = merge_windsurf_spec(servers.get(id), &replacement);
     servers.insert(id.to_string(), merged);
+    write_json_file(&path, &document)
+}
+
+pub fn remove_server_from_windsurf(id: &str) -> Result<(), AppError> {
+    let path = get_windsurf_mcp_config_path()?;
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut document = read_document(&path)?;
+    let servers = mcp_servers_mut(&mut document)?;
+    servers.remove(id);
     write_json_file(&path, &document)
 }
 

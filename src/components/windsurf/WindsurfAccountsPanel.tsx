@@ -35,6 +35,7 @@ import type {
   WindsurfAccountSummary,
   WindsurfOAuthStartResponse,
 } from "@/lib/api/windsurf";
+import { windsurfApi } from "@/lib/api/windsurf";
 
 export default function WindsurfAccountsPanel() {
   const { t } = useTranslation();
@@ -44,6 +45,9 @@ export default function WindsurfAccountsPanel() {
   const { settings: appSettings, updateSettings, saveSettings } = useSettings();
   const [appPath, setAppPath] = useState("");
   const [userDataDir, setUserDataDir] = useState("");
+  const [skillsDir, setSkillsDir] = useState("");
+  const [mcpDir, setMcpDir] = useState("");
+  const [rulesDir, setRulesDir] = useState("");
   const [tokenDialogOpen, setTokenDialogOpen] = useState(false);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [oauthDialogOpen, setOauthDialogOpen] = useState(false);
@@ -68,10 +72,18 @@ export default function WindsurfAccountsPanel() {
     if (!appSettings) return;
     setAppPath(appSettings.windsurfAppPath ?? "");
     setUserDataDir(appSettings.windsurfUserDataDir ?? "");
+    setSkillsDir(appSettings.windsurfSkillsDir ?? "");
+    setMcpDir(appSettings.windsurfMcpDir ?? "");
+    setRulesDir(appSettings.windsurfRulesDir ?? "");
   }, [appSettings]);
 
   const persistLocation = async (
-    field: "windsurfAppPath" | "windsurfUserDataDir",
+    field:
+      | "windsurfAppPath"
+      | "windsurfUserDataDir"
+      | "windsurfSkillsDir"
+      | "windsurfMcpDir"
+      | "windsurfRulesDir",
     value: string,
   ) => {
     const normalized = value.trim();
@@ -80,7 +92,14 @@ export default function WindsurfAccountsPanel() {
     >[0];
     updateSettings(updates);
     try {
-      await saveSettings(updates, { silent: true });
+      // 可执行路径/用户数据目录走后端命令：应用路径会校验确为 Windsurf/Devin 可执行文件
+      if (field === "windsurfAppPath") {
+        await windsurfApi.setAppPath(normalized || null);
+      } else if (field === "windsurfUserDataDir") {
+        await windsurfApi.setUserDataDir(normalized || null);
+      } else {
+        await saveSettings(updates, { silent: true });
+      }
       toast.success(
         t("windsurf.notifications.locationSaved", {
           defaultValue: "Windsurf 路径已保存",
@@ -354,6 +373,48 @@ export default function WindsurfAccountsPanel() {
                     void persistLocation("windsurfUserDataDir", userDataDir)
                   }
                   placeholder={status?.userDataDir || "%APPDATA%/Devin"}
+                  className="mt-1 h-8 text-xs"
+                />
+              </label>
+              <label className="block text-xs text-muted-foreground">
+                {t("windsurf.settings.skillsDir", {
+                  defaultValue: "Skills 目录",
+                })}
+                <Input
+                  value={skillsDir}
+                  onChange={(event) => setSkillsDir(event.target.value)}
+                  onBlur={() =>
+                    void persistLocation("windsurfSkillsDir", skillsDir)
+                  }
+                  placeholder="~/.codeium/windsurf/skills"
+                  className="mt-1 h-8 text-xs"
+                />
+              </label>
+              <label className="block text-xs text-muted-foreground">
+                {t("windsurf.settings.mcpDir", {
+                  defaultValue: "MCP 配置目录",
+                })}
+                <Input
+                  value={mcpDir}
+                  onChange={(event) => setMcpDir(event.target.value)}
+                  onBlur={() => void persistLocation("windsurfMcpDir", mcpDir)}
+                  placeholder={
+                    status?.mcpConfigPath || "mcp_config.json 所在目录"
+                  }
+                  className="mt-1 h-8 text-xs"
+                />
+              </label>
+              <label className="block text-xs text-muted-foreground">
+                {t("windsurf.settings.rulesDir", {
+                  defaultValue: "Rules 目录",
+                })}
+                <Input
+                  value={rulesDir}
+                  onChange={(event) => setRulesDir(event.target.value)}
+                  onBlur={() =>
+                    void persistLocation("windsurfRulesDir", rulesDir)
+                  }
+                  placeholder="~/.codeium/windsurf/memories"
                   className="mt-1 h-8 text-xs"
                 />
               </label>

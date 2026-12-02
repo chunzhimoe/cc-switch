@@ -443,14 +443,14 @@ fn dpapi_decrypt(protected: &[u8]) -> Result<Vec<u8>, AppError> {
         })?;
         if output.pbData.is_null() || output.cbData == 0 {
             if !output.pbData.is_null() {
-                let _ = LocalFree(HLOCAL(output.pbData as *mut _));
+                let _ = LocalFree(Some(HLOCAL(output.pbData as *mut _)));
             }
             return Err(AppError::Config(
                 "Windsurf DPAPI 解密返回空数据".to_string(),
             ));
         }
         let result = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
-        let _ = LocalFree(HLOCAL(output.pbData as *mut _));
+        let _ = LocalFree(Some(HLOCAL(output.pbData as *mut _)));
         Ok(result)
     }
 }
@@ -855,6 +855,10 @@ mod tests {
         let encrypted = encrypt_windows_gcm_v10(&key, b"windsurf-secret").expect("encrypt");
         let decrypted = decrypt_windows_gcm_v10(&key, &encrypted).expect("decrypt");
         assert_eq!(decrypted.as_slice(), b"windsurf-secret");
+        let context = EncryptionContext::Windows(Zeroizing::new(key.to_vec()));
+        let dispatched = encrypt_secret_payload(b"windsurf-secret", &context).expect("encrypt");
+        let round_tripped = decrypt_secret_payload(&dispatched, &context).expect("decrypt");
+        assert_eq!(round_tripped.as_slice(), b"windsurf-secret");
         let mut tampered = encrypted;
         tampered[15] ^= 1;
         assert!(decrypt_windows_gcm_v10(&key, &tampered).is_err());

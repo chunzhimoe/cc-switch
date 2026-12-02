@@ -46,7 +46,7 @@ pub fn import_windsurf_from_local(
     save_provider_pointer(state.inner(), &account).map_err(|error| error.to_string())?;
     state
         .db
-        .set_current_provider(AppType::Windsurf.as_str(), &account.id)
+        .set_current_provider(&AppType::Windsurf, &account.id)
         .map_err(|error| error.to_string())?;
     crate::settings::set_current_provider(&AppType::Windsurf, Some(&account.id))
         .map_err(|error| error.to_string())?;
@@ -141,10 +141,15 @@ pub fn delete_windsurf_account(
     state: State<'_, AppState>,
     account_id: String,
 ) -> Result<bool, String> {
-    let current = crate::settings::get_current_provider(&AppType::Windsurf);
+    let current = crate::mode::current::provider_for(
+        state.db.as_ref(),
+        &AppType::Windsurf,
+        crate::mode::current::Purpose::Direct,
+    )
+    .map_err(|error| error.to_string())?;
     state
         .db
-        .delete_provider(AppType::Windsurf.as_str(), &account_id)
+        .delete_provider(&AppType::Windsurf, &account_id)
         .map_err(|error| error.to_string())?;
     let deleted = account::delete_account(&account_id).map_err(|error| error.to_string())?;
     if current.as_deref() == Some(account_id.as_str()) {
@@ -261,9 +266,12 @@ pub fn get_windsurf_status(state: State<'_, AppState>) -> Result<WindsurfStatus,
     let mcp_config_path = crate::mcp::get_windsurf_mcp_config_path()
         .ok()
         .map(|path| path.to_string_lossy().to_string());
-    let current_account_id =
-        crate::settings::get_effective_current_provider(state.db.as_ref(), &AppType::Windsurf)
-            .map_err(|error| error.to_string())?;
+    let current_account_id = crate::mode::current::provider_for(
+        state.db.as_ref(),
+        &AppType::Windsurf,
+        crate::mode::current::Purpose::InUse,
+    )
+    .map_err(|error| error.to_string())?;
 
     Ok(WindsurfStatus {
         current_account_id,
@@ -295,9 +303,7 @@ fn save_provider_pointer(
     );
     provider.category = Some("windsurf-account".to_string());
     provider.icon = Some("windsurf".to_string());
-    state
-        .db
-        .save_provider(AppType::Windsurf.as_str(), &provider)
+    state.db.save_provider(&AppType::Windsurf, &provider)
 }
 
 #[cfg(test)]

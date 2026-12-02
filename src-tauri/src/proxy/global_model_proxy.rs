@@ -47,7 +47,7 @@ pub fn find_global_source(db: &Database) -> Result<Option<GlobalModelSource>, Pr
             continue;
         }
         let providers = db
-            .get_all_providers(app_type.as_str())
+            .get_all_providers(&app_type)
             .map_err(|err| ProxyError::DatabaseError(err.to_string()))?;
         for provider in providers.into_values() {
             let Some(config) = provider
@@ -232,7 +232,12 @@ fn percent_decode_model_id(value: &str) -> String {
 }
 
 fn source_cache_key(source: &GlobalModelSource) -> Result<String, ProxyError> {
-    let adapter = get_adapter(&source.app_type);
+    let adapter = get_adapter(&source.app_type).ok_or_else(|| {
+        ProxyError::Internal(format!(
+            "No proxy adapter for app {}",
+            source.app_type.as_str()
+        ))
+    })?;
     let base_url = adapter.extract_base_url(&source.provider)?;
     Ok(format!(
         "{}:{}:{}:{}:{}",
@@ -247,7 +252,12 @@ fn source_cache_key(source: &GlobalModelSource) -> Result<String, ProxyError> {
 async fn fetch_and_transform(
     source: &GlobalModelSource,
 ) -> Result<(Value, HashMap<String, String>), ProxyError> {
-    let adapter = get_adapter(&source.app_type);
+    let adapter = get_adapter(&source.app_type).ok_or_else(|| {
+        ProxyError::Internal(format!(
+            "No proxy adapter for app {}",
+            source.app_type.as_str()
+        ))
+    })?;
     let base_url = adapter.extract_base_url(&source.provider)?;
     let is_full_url = source
         .provider
