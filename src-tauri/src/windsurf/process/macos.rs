@@ -285,9 +285,7 @@ fn matches_profile(entry: &WindsurfProcess, profile: &Path, default_base: &Path)
 }
 
 fn matching_processes(profile: &Path) -> Result<Vec<WindsurfProcess>, AppError> {
-    let base = dirs::config_dir().ok_or_else(|| {
-        AppError::Message("Cannot determine the default Windsurf user-data directory".to_string())
-    })?;
+    let base = crate::windsurf::paths::platform_config_dir();
     Ok(collect_main_processes()?
         .into_iter()
         .filter(|entry| matches_profile(entry, profile, &base))

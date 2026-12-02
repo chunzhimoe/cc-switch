@@ -6,6 +6,45 @@ use crate::error::AppError;
 const AUTH_STATUS_KEY: &str = "windsurfAuthStatus";
 const EXTENSION_STATE_KEY: &str = "codeium.windsurf";
 
+/// 平台配置根目录。不依赖 `dirs::config_dir()`：它绕过测试的 home 隔离
+/// （`get_home_dir()` 认 `CC_SWITCH_TEST_HOME`），且在部分 Windows CI runner 上
+/// 直接返回 None。各平台语义对齐 `dirs::config_dir()` 的常规结果，但回退到 home 拼接。
+pub(crate) fn platform_config_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        windows_roaming_dir(
+            std::env::var_os("APPDATA").as_deref(),
+            &crate::config::get_home_dir(),
+        )
+    }
+    #[cfg(target_os = "macos")]
+    {
+        crate::config::get_home_dir()
+            .join("Library")
+            .join("Application Support")
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|value| {
+                !value.as_os_str().to_string_lossy().trim().is_empty() && value.is_absolute()
+            })
+            .unwrap_or_else(|| crate::config::get_home_dir().join(".config"))
+    }
+}
+
+/// Windows `%APPDATA%` 路径计算（纯函数，便于跨平台单测）：trim 后为空
+/// （缺失/空/纯空白）则回退 `<home>\AppData\Roaming`。
+#[cfg(any(target_os = "windows", test))]
+fn windows_roaming_dir(appdata: Option<&std::ffi::OsStr>, home: &Path) -> PathBuf {
+    appdata
+        .map(|value| value.to_string_lossy().trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join("AppData").join("Roaming"))
+}
+
 pub fn user_data_candidates() -> Result<Vec<PathBuf>, AppError> {
     if let Some(path) = crate::settings::get_windsurf_user_data_dir() {
         return Ok(vec![path]);
@@ -15,13 +54,7 @@ pub fn user_data_candidates() -> Result<Vec<PathBuf>, AppError> {
 }
 
 pub fn default_user_data_candidates() -> Result<Vec<PathBuf>, AppError> {
-    let base = dirs::config_dir().ok_or_else(|| {
-        AppError::localized(
-            "config_dir_not_found",
-            "无法确定 Windsurf 用户数据目录",
-            "Cannot determine the Windsurf user-data directory",
-        )
-    })?;
+    let base = platform_config_dir();
     Ok(vec![base.join("Devin"), base.join("Windsurf")])
 }
 
@@ -45,7 +78,7 @@ pub fn default_user_data_dir() -> Result<PathBuf, AppError> {
 
 fn pick_preferred_user_data_dir(candidates: &[PathBuf]) -> PathBuf {
     let Some(first) = candidates.first() else {
-        return dirs::config_dir().unwrap_or_default().join("Windsurf");
+        return platform_config_dir().join("Windsurf");
     };
 
     let mut best = first.clone();
@@ -170,6 +203,31 @@ mod tests {
             )
             .expect("insert auth status");
         }
+    }
+
+    #[test]
+    fn windows_roaming_dir_uses_appdata_when_set() {
+        let appdata = std::ffi::OsString::from("C:\\Users\\tester\\AppData\\Roaming");
+        let home = Path::new("C:\\Users\\tester");
+        assert_eq!(
+            windows_roaming_dir(Some(appdata.as_os_str()), home),
+            PathBuf::from(&appdata),
+        );
+    }
+
+    #[test]
+    fn windows_roaming_dir_falls_back_to_home_when_missing_or_blank() {
+        let home = Path::new("C:\\Users\\tester");
+        let expected = home.join("AppData").join("Roaming");
+        assert_eq!(windows_roaming_dir(None, home), expected);
+        assert_eq!(
+            windows_roaming_dir(Some(std::ffi::OsStr::new("")), home),
+            expected
+        );
+        assert_eq!(
+            windows_roaming_dir(Some(std::ffi::OsStr::new("   ")), home),
+            expected
+        );
     }
 
     #[test]

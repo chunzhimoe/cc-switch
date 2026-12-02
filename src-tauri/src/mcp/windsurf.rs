@@ -1,7 +1,8 @@
 //! Windsurf MCP sync and import module.
 //!
 //! Windsurf stores user MCP servers in `%APPDATA%/devin/mcp_config.json`
-//! (or the platform equivalent returned by `dirs::config_dir()`). The live
+//! (or the platform equivalent returned by
+//! [`crate::windsurf::paths::platform_config_dir`]). The live
 //! format uses a top-level `mcpServers` map. Remote servers use `serverUrl`
 //! instead of the unified CC Switch `url` field.
 
@@ -32,15 +33,9 @@ pub fn get_windsurf_mcp_config_path() -> Result<PathBuf, AppError> {
         return Ok(dir.join("mcp_config.json"));
     }
 
-    dirs::config_dir()
-        .map(|dir| dir.join("devin").join("mcp_config.json"))
-        .ok_or_else(|| {
-            AppError::localized(
-                "config_dir_not_found",
-                "无法确定 Windsurf MCP 配置目录",
-                "Cannot determine the Windsurf MCP configuration directory",
-            )
-        })
+    Ok(crate::windsurf::paths::platform_config_dir()
+        .join("devin")
+        .join("mcp_config.json"))
 }
 
 fn read_document(path: &std::path::Path) -> Result<Value, AppError> {

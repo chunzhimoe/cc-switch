@@ -28,6 +28,11 @@ pub fn ensure_test_home() -> &'static Path {
         // 涉及 Claude Desktop 供应商切换的测试会写进开发者真实的桌面版配置。
         #[cfg(windows)]
         std::env::set_var("LOCALAPPDATA", base.join("AppData").join("Local"));
+        // Windsurf 的 MCP/用户数据目录在 Windows 上从 APPDATA 解析（见 windsurf/paths.rs
+        // 的 windows_roaming_dir）。runner 上 APPDATA 可能缺失或指向真实用户目录，
+        // 不覆盖它，Windsurf 相关测试会在 CI 失败或写进真实配置。
+        #[cfg(windows)]
+        std::env::set_var("APPDATA", base.join("AppData").join("Roaming"));
         // Pi 配置目录优先认 PI_CODING_AGENT_DIR：开发者 shell 里设了它，Pi 相关测试会写进真实目录
         std::env::remove_var("PI_CODING_AGENT_DIR");
         base
