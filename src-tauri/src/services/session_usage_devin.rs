@@ -645,9 +645,10 @@ mod tests {
             devin_data_dir(home, "linux", None, None),
             Path::new("/h/.local/share/devin")
         );
+        let xdg = std::env::temp_dir().join("xdg");
         assert_eq!(
-            devin_data_dir(home, "macos", None, Some(PathBuf::from("/xdg"))),
-            Path::new("/xdg/devin")
+            devin_data_dir(home, "macos", None, Some(xdg.clone())),
+            xdg.join("devin")
         );
         assert_eq!(
             devin_data_dir(home, "linux", None, Some(PathBuf::from("relative"))),
