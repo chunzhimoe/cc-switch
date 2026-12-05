@@ -515,11 +515,12 @@ jobs:
           # Cleanup certificate file
           rm -f "$CERT_PATH"
 
-      - name: Download macOS binaries
+      # 只有一个产物：按 name 下载会直接解到 path 下，不会再套一层产物名目录
+      - name: Download macOS binary
         uses: actions/download-artifact@v8
         with:
-          pattern: macos-binary-*
-          path: macos-binaries
+          name: macos-binary-aarch64-apple-darwin
+          path: macos-binaries/macos-binary-aarch64-apple-darwin
 
       # tauri bundle 只读这个 arm64 二进制，不需要完整的 target 目录。
       - name: Stage arm64 binary
