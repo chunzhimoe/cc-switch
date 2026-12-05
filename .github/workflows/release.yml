@@ -364,7 +364,8 @@ jobs:
     environment: release
     strategy:
       matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+        # fork 只发 Apple Silicon，Intel (x86_64) 已不再构建
+        target: [aarch64-apple-darwin]
 
     steps:
       - name: Checkout
@@ -520,17 +521,14 @@ jobs:
           pattern: macos-binary-*
           path: macos-binaries
 
-      # tauri bundle 只读这个 universal 二进制（和 tauri build --target universal-apple-darwin
-      # 的 lipo 结果相同），不需要各架构的 target 目录。
-      - name: Merge universal binary
+      # tauri bundle 只读这个 arm64 二进制，不需要完整的 target 目录。
+      - name: Stage arm64 binary
         shell: bash
         run: |
           set -euo pipefail
-          out=src-tauri/target/universal-apple-darwin/release
+          out=src-tauri/target/aarch64-apple-darwin/release
           mkdir -p "$out"
-          lipo -create -output "$out/cc-switch" \
-            macos-binaries/macos-binary-aarch64-apple-darwin/cc-switch \
-            macos-binaries/macos-binary-x86_64-apple-darwin/cc-switch
+          cp macos-binaries/macos-binary-aarch64-apple-darwin/cc-switch "$out/cc-switch"
           chmod +x "$out/cc-switch"
           lipo -info "$out/cc-switch"
 
@@ -552,7 +550,7 @@ jobs:
             echo "⚠️ No Apple signing identity — building unsigned macOS app"
             export APPLE_SIGNING_IDENTITY="-"
             unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID || true
-            pnpm tauri bundle --target universal-apple-darwin --bundles app
+            pnpm tauri bundle --target aarch64-apple-darwin --bundles app
             echo "✅ Unsigned macOS bundle succeeded"
             exit 0
           fi
@@ -560,7 +558,7 @@ jobs:
           for attempt in $(seq 1 "$max_attempts"); do
             echo "=== macOS bundle/notarization attempt ${attempt}/${max_attempts} ==="
             bundle_log="$RUNNER_TEMP/tauri-bundle-macos-${attempt}.log"
-            if pnpm tauri bundle --target universal-apple-darwin --bundles app 2>&1 | tee "$bundle_log"; then
+            if pnpm tauri bundle --target aarch64-apple-darwin --bundles app 2>&1 | tee "$bundle_log"; then
               echo "✅ macOS bundle/notarization succeeded"
               exit 0
             fi
@@ -937,8 +935,8 @@ jobs:
             echo '  "platforms": {'
             first=1
             if [ -n "$mac_url" ] && [ -n "$mac_sig" ]; then
-              # 为兼容 arm64 / x64，重复写入两个键，指向同一 universal 包
-              for key in darwin-aarch64 darwin-x86_64; do
+              # 只发 arm64 包，不再写 darwin-x86_64
+              for key in darwin-aarch64; do
                 [ $first -eq 0 ] && echo ','
                 echo "    \"$key\": {\"signature\": \"$mac_sig\", \"url\": \"$mac_url\"}"
                 first=0

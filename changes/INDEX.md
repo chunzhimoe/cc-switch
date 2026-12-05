@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-05 macOS 发布只构建 arm64](./2026-12-05_macOS仅构建arm64.md) — Release 去掉 x86_64 macOS 编译与 universal 合并，改为 aarch64-apple-darwin 打包，latest.json 只写 darwin-aarch64。
 - [2026-12-05 Windsurf 面板头部布局修复](./2026-12-05_Windsurf面板头部布局修复.md) — 头部按钮组 shrink-0 挤压左列；改为标题+按钮一行可换行，路径输入框移到下方整宽 grid。
 - [2026-12-05 v4.0.47 发布无签名修复](./2026-12-05_v4.0.47发布无签名修复.md) — Release 的 Windows/Linux 资产整理和 latest.json 在缺 updater 签名时改为警告，恢复 fork 无私钥发布；重新发布 v4.0.47。
 - [2026-12-02 合并上游 v4.0.47](./2026-12-02_合并上游v4.0.47.md) — 以 merge commit 合入上游 v4.0.47；schema 重编号为 v31 并修复分叉 v17/v18 库；Windsurf、分类器路由/跳过、compact 窗口、代理 tweaks、无签名 CI 全部移植到上游新架构。
