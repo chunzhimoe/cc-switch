@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-05 v4.0.47 发布无签名修复](./2026-12-05_v4.0.47发布无签名修复.md) — Release 的 Windows/Linux 资产整理和 latest.json 在缺 updater 签名时改为警告，恢复 fork 无私钥发布；重新发布 v4.0.47。
 - [2026-12-02 合并上游 v4.0.47](./2026-12-02_合并上游v4.0.47.md) — 以 merge commit 合入上游 v4.0.47；schema 重编号为 v31 并修复分叉 v17/v18 库；Windsurf、分类器路由/跳过、compact 窗口、代理 tweaks、无签名 CI 全部移植到上游新架构。
 - [2026-09-07 Windsurf v3.19.5-windsurf.5 发布](./2026-09-07_Windsurf-v3.19.5-windsurf.5发布.md) — 在登录注入修复和全绿 CI 上发布五平台公共预发布；13 个资产上传成功，`latest.json` 因无 updater 签名保持空 platforms。
 - [2026-09-07 Windsurf 登录注入校验](./2026-09-07_Windsurf登录注入校验.md) — 修正 Auth1 session/IDE 映射、切号前刷新、精确 Keychain、解密回读与 pending migration 清除；成功文案不再声称客户端已登录。
