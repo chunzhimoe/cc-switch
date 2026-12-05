@@ -1,0 +1,19 @@
+{
+  "version": "4.0.48",
+  "items": [
+    {
+      "type": "fix",
+      "zh": "修复 Windsurf 账号页顶部按钮把路径设置挤成窄条的问题",
+      "zh-TW": "修正 Windsurf 帳號頁頂部按鈕把路徑設定擠成窄條的問題",
+      "en": "Fixed the Windsurf accounts header squeezing the path settings into a narrow column",
+      "ja": "Windsurf アカウント画面の上部ボタンでパス設定が細く潰れる問題を修正"
+    },
+    {
+      "type": "improve",
+      "zh": "macOS 安装包只支持 Apple Silicon，不再提供 Intel 版",
+      "zh-TW": "macOS 安裝包只支援 Apple Silicon，不再提供 Intel 版",
+      "en": "macOS builds now target Apple Silicon only; Intel Macs are no longer supported",
+      "ja": "macOS 版は Apple Silicon 専用になり、Intel 版の提供を終了"
+    }
+  ]
+}

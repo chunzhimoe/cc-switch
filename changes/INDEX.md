@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-05 v4.0.48 发布](./2026-12-05_v4.0.48发布.md) — 版本号升到 4.0.48 并新增应用内更新摘要，发布 Windsurf 面板布局修复与 macOS 仅 arm64 构建。
 - [2026-12-05 macOS 发布只构建 arm64](./2026-12-05_macOS仅构建arm64.md) — Release 去掉 x86_64 macOS 编译与 universal 合并，改为 aarch64-apple-darwin 打包，latest.json 只写 darwin-aarch64。
 - [2026-12-05 Windsurf 面板头部布局修复](./2026-12-05_Windsurf面板头部布局修复.md) — 头部按钮组 shrink-0 挤压左列；改为标题+按钮一行可换行，路径输入框移到下方整宽 grid。
 - [2026-12-05 v4.0.47 发布无签名修复](./2026-12-05_v4.0.47发布无签名修复.md) — Release 的 Windows/Linux 资产整理和 latest.json 在缺 updater 签名时改为警告，恢复 fork 无私钥发布；重新发布 v4.0.47。
