@@ -329,98 +329,22 @@ export default function WindsurfAccountsPanel() {
   return (
     <div className="px-6 py-5 space-y-4">
       <section className="rounded-xl border border-border-default bg-card p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2">
-              <ProviderIcon icon="windsurf" name="Windsurf" size={22} />
-              <h2 className="text-base font-semibold">
-                {t("windsurf.title", { defaultValue: "Windsurf 账号" })}
-              </h2>
-              <Badge variant={status?.running ? "default" : "secondary"}>
-                {status?.running
-                  ? t("windsurf.status.running", { defaultValue: "运行中" })
-                  : t("windsurf.status.stopped", { defaultValue: "未运行" })}
-              </Badge>
-            </div>
-            <div className="space-y-2 pt-1">
-              <label className="block text-xs text-muted-foreground">
-                {t("windsurf.settings.appPath", {
-                  defaultValue: "安装目录 / 可执行文件",
-                })}
-                <Input
-                  value={appPath}
-                  onChange={(event) => setAppPath(event.target.value)}
-                  onBlur={() =>
-                    void persistLocation("windsurfAppPath", appPath)
-                  }
-                  placeholder={
-                    status?.appPath ||
-                    t("windsurf.status.pathMissing", {
-                      defaultValue: "选择或填写 Windsurf 可执行文件路径",
-                    })
-                  }
-                  className="mt-1 h-8 text-xs"
-                />
-              </label>
-              <label className="block text-xs text-muted-foreground">
-                {t("windsurf.settings.userDataDir", {
-                  defaultValue: "用户数据目录",
-                })}
-                <Input
-                  value={userDataDir}
-                  onChange={(event) => setUserDataDir(event.target.value)}
-                  onBlur={() =>
-                    void persistLocation("windsurfUserDataDir", userDataDir)
-                  }
-                  placeholder={status?.userDataDir || "%APPDATA%/Devin"}
-                  className="mt-1 h-8 text-xs"
-                />
-              </label>
-              <label className="block text-xs text-muted-foreground">
-                {t("windsurf.settings.skillsDir", {
-                  defaultValue: "Skills 目录",
-                })}
-                <Input
-                  value={skillsDir}
-                  onChange={(event) => setSkillsDir(event.target.value)}
-                  onBlur={() =>
-                    void persistLocation("windsurfSkillsDir", skillsDir)
-                  }
-                  placeholder="~/.codeium/windsurf/skills"
-                  className="mt-1 h-8 text-xs"
-                />
-              </label>
-              <label className="block text-xs text-muted-foreground">
-                {t("windsurf.settings.mcpDir", {
-                  defaultValue: "MCP 配置目录",
-                })}
-                <Input
-                  value={mcpDir}
-                  onChange={(event) => setMcpDir(event.target.value)}
-                  onBlur={() => void persistLocation("windsurfMcpDir", mcpDir)}
-                  placeholder={
-                    status?.mcpConfigPath || "mcp_config.json 所在目录"
-                  }
-                  className="mt-1 h-8 text-xs"
-                />
-              </label>
-              <label className="block text-xs text-muted-foreground">
-                {t("windsurf.settings.rulesDir", {
-                  defaultValue: "Rules 目录",
-                })}
-                <Input
-                  value={rulesDir}
-                  onChange={(event) => setRulesDir(event.target.value)}
-                  onBlur={() =>
-                    void persistLocation("windsurfRulesDir", rulesDir)
-                  }
-                  placeholder="~/.codeium/windsurf/memories"
-                  className="mt-1 h-8 text-xs"
-                />
-              </label>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <ProviderIcon icon="windsurf" name="Windsurf" size={22} />
+            <h2 className="whitespace-nowrap text-base font-semibold">
+              {t("windsurf.title", { defaultValue: "Windsurf 账号" })}
+            </h2>
+            <Badge
+              className="shrink-0 whitespace-nowrap"
+              variant={status?.running ? "default" : "secondary"}
+            >
+              {status?.running
+                ? t("windsurf.status.running", { defaultValue: "运行中" })
+                : t("windsurf.status.stopped", { defaultValue: "未运行" })}
+            </Badge>
           </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -489,6 +413,77 @@ export default function WindsurfAccountsPanel() {
               {t("windsurf.actions.addToken", { defaultValue: "添加 Token" })}
             </Button>
           </div>
+        </div>
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          <label className="block text-xs text-muted-foreground">
+            {t("windsurf.settings.appPath", {
+              defaultValue: "安装目录 / 可执行文件",
+            })}
+            <Input
+              value={appPath}
+              onChange={(event) => setAppPath(event.target.value)}
+              onBlur={() => void persistLocation("windsurfAppPath", appPath)}
+              placeholder={
+                status?.appPath ||
+                t("windsurf.status.pathMissing", {
+                  defaultValue: "选择或填写 Windsurf 可执行文件路径",
+                })
+              }
+              className="mt-1 h-8 text-xs"
+            />
+          </label>
+          <label className="block text-xs text-muted-foreground">
+            {t("windsurf.settings.userDataDir", {
+              defaultValue: "用户数据目录",
+            })}
+            <Input
+              value={userDataDir}
+              onChange={(event) => setUserDataDir(event.target.value)}
+              onBlur={() =>
+                void persistLocation("windsurfUserDataDir", userDataDir)
+              }
+              placeholder={status?.userDataDir || "%APPDATA%/Devin"}
+              className="mt-1 h-8 text-xs"
+            />
+          </label>
+          <label className="block text-xs text-muted-foreground">
+            {t("windsurf.settings.skillsDir", {
+              defaultValue: "Skills 目录",
+            })}
+            <Input
+              value={skillsDir}
+              onChange={(event) => setSkillsDir(event.target.value)}
+              onBlur={() =>
+                void persistLocation("windsurfSkillsDir", skillsDir)
+              }
+              placeholder="~/.codeium/windsurf/skills"
+              className="mt-1 h-8 text-xs"
+            />
+          </label>
+          <label className="block text-xs text-muted-foreground">
+            {t("windsurf.settings.mcpDir", {
+              defaultValue: "MCP 配置目录",
+            })}
+            <Input
+              value={mcpDir}
+              onChange={(event) => setMcpDir(event.target.value)}
+              onBlur={() => void persistLocation("windsurfMcpDir", mcpDir)}
+              placeholder={status?.mcpConfigPath || "mcp_config.json 所在目录"}
+              className="mt-1 h-8 text-xs"
+            />
+          </label>
+          <label className="block text-xs text-muted-foreground">
+            {t("windsurf.settings.rulesDir", {
+              defaultValue: "Rules 目录",
+            })}
+            <Input
+              value={rulesDir}
+              onChange={(event) => setRulesDir(event.target.value)}
+              onBlur={() => void persistLocation("windsurfRulesDir", rulesDir)}
+              placeholder="~/.codeium/windsurf/memories"
+              className="mt-1 h-8 text-xs"
+            />
+          </label>
         </div>
       </section>
 
