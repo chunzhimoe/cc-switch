@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -31,11 +31,8 @@ import {
 } from "@/hooks/useWindsurf";
 import { useSettings } from "@/hooks/useSettings";
 import { settingsApi } from "@/lib/api";
-import type {
-  WindsurfAccountSummary,
-  WindsurfOAuthStartResponse,
-} from "@/lib/api/windsurf";
-import { windsurfApi } from "@/lib/api/windsurf";
+import type { WindsurfAccountSummary } from "@/lib/api/windsurf";
+import { createDevinAuthorizationUrl, windsurfApi } from "@/lib/api/windsurf";
 
 export default function WindsurfAccountsPanel() {
   const { t } = useTranslation();
@@ -50,24 +47,18 @@ export default function WindsurfAccountsPanel() {
   const [rulesDir, setRulesDir] = useState("");
   const [tokenDialogOpen, setTokenDialogOpen] = useState(false);
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
-  const [oauthDialogOpen, setOauthDialogOpen] = useState(false);
+  const [devinCodeDialogOpen, setDevinCodeDialogOpen] = useState(false);
   const [token, setToken] = useState("");
   const [label, setLabel] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [oauthSession, setOauthSession] =
-    useState<WindsurfOAuthStartResponse | null>(null);
-  const [oauthWaiting, setOauthWaiting] = useState(false);
-  const [oauthError, setOauthError] = useState<string | null>(null);
-  const [manualCallbackUrl, setManualCallbackUrl] = useState("");
+  const [devinCode, setDevinCode] = useState("");
+  const [devinAuthUrl, setDevinAuthUrl] = useState(createDevinAuthorizationUrl);
+  const [devinCodeError, setDevinCodeError] = useState<string | null>(null);
   const [pendingSwitch, setPendingSwitch] =
     useState<WindsurfAccountSummary | null>(null);
   const [pendingDelete, setPendingDelete] =
     useState<WindsurfAccountSummary | null>(null);
-  const oauthLoginIdRef = useRef<string | null>(null);
-  const oauthFlowRef = useRef(0);
-  const oauthCancelledRef = useRef(false);
-
   useEffect(() => {
     if (!appSettings) return;
     setAppPath(appSettings.windsurfAppPath ?? "");
@@ -109,120 +100,42 @@ export default function WindsurfAccountsPanel() {
       toast.error(String(error));
     }
   };
-  const resetOauthState = () => {
-    setOauthSession(null);
-    setOauthWaiting(false);
-    setOauthError(null);
-    setManualCallbackUrl("");
-    oauthLoginIdRef.current = null;
+  const handleOpenDevinCodeDialog = () => {
+    setLabel("");
+    setDevinCode("");
+    setDevinCodeError(null);
+    setDevinAuthUrl(createDevinAuthorizationUrl());
+    setDevinCodeDialogOpen(true);
   };
 
-  const cancelOauthSession = async () => {
-    oauthCancelledRef.current = true;
-    oauthFlowRef.current += 1;
-    const loginId = oauthLoginIdRef.current;
-    oauthLoginIdRef.current = null;
-    if (loginId) {
-      try {
-        await actions.oauthLoginCancel.mutateAsync(loginId);
-      } catch {
-        // Best-effort cancel; UI already closing.
-      }
+  const handleDevinCodeDialogChange = (open: boolean) => {
+    setDevinCodeDialogOpen(open);
+    if (!open) {
+      setDevinCode("");
+      setDevinCodeError(null);
     }
   };
 
-  useEffect(() => {
-    return () => {
-      oauthCancelledRef.current = true;
-      oauthFlowRef.current += 1;
-      if (oauthLoginIdRef.current) {
-        void actions.oauthLoginCancel.mutateAsync(oauthLoginIdRef.current);
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const startOauthFlow = async () => {
-    const flowId = oauthFlowRef.current + 1;
-    oauthFlowRef.current = flowId;
-    oauthCancelledRef.current = false;
-    setOauthError(null);
-    setOauthWaiting(false);
-    setManualCallbackUrl("");
+  const handleAddDevinCode = async () => {
+    const code = devinCode.trim();
+    if (!code) return;
+    setDevinCodeError(null);
     try {
-      const session = await actions.oauthLoginStart.mutateAsync();
-      if (oauthFlowRef.current !== flowId || oauthCancelledRef.current) {
-        await actions.oauthLoginCancel.mutateAsync(session.loginId);
-        return;
-      }
-      oauthLoginIdRef.current = session.loginId;
-      setOauthSession(session);
-      try {
-        await settingsApi.openExternal(session.verificationUri);
-      } catch (error) {
-        console.debug("[WindsurfOAuth] Failed to open browser:", error);
-      }
-      if (oauthFlowRef.current !== flowId || oauthCancelledRef.current) {
-        return;
-      }
-      setOauthWaiting(true);
-      try {
-        await actions.oauthLoginComplete.mutateAsync(session.loginId);
-        if (oauthFlowRef.current !== flowId || oauthCancelledRef.current) {
-          return;
-        }
-        resetOauthState();
-        setOauthDialogOpen(false);
-        toast.success(
-          t("windsurf.notifications.added", {
-            defaultValue: "Windsurf 账号已添加",
-          }),
-        );
-      } catch (error) {
-        if (oauthFlowRef.current !== flowId || oauthCancelledRef.current) {
-          return;
-        }
-        setOauthWaiting(false);
-        setOauthError(String(error));
-      }
-    } catch (error) {
-      if (oauthFlowRef.current !== flowId || oauthCancelledRef.current) {
-        return;
-      }
-      setOauthError(String(error));
-    }
-  };
-
-  const handleOpenOauthDialog = () => {
-    setOauthDialogOpen(true);
-    void startOauthFlow();
-  };
-
-  const handleCloseOauthDialog = async (open: boolean) => {
-    if (open) {
-      setOauthDialogOpen(true);
-      return;
-    }
-    await cancelOauthSession();
-    resetOauthState();
-    setOauthDialogOpen(false);
-  };
-
-  const handleSubmitCallbackUrl = async () => {
-    if (!oauthSession || !manualCallbackUrl.trim()) return;
-    setOauthError(null);
-    try {
-      await actions.oauthSubmitCallbackUrl.mutateAsync({
-        loginId: oauthSession.loginId,
-        callbackUrl: manualCallbackUrl.trim(),
+      await actions.addByDevinCode.mutateAsync({
+        code,
+        label: label.trim() || undefined,
       });
+      setDevinCode("");
+      setLabel("");
+      setDevinAuthUrl(createDevinAuthorizationUrl());
+      setDevinCodeDialogOpen(false);
       toast.success(
-        t("windsurf.oauth.callbackAccepted", {
-          defaultValue: "已接收回调链接，正在完成登录…",
+        t("windsurf.notifications.added", {
+          defaultValue: "Windsurf 账号已添加",
         }),
       );
     } catch (error) {
-      setOauthError(String(error));
+      setDevinCodeError(String(error));
     }
   };
 
@@ -396,10 +309,14 @@ export default function WindsurfAccountsPanel() {
                 defaultValue: "邮箱密码登录",
               })}
             </Button>
-            <Button variant="outline" size="sm" onClick={handleOpenOauthDialog}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleOpenDevinCodeDialog}
+            >
               <Globe className="mr-2 h-4 w-4" />
-              {t("windsurf.actions.addOauth", {
-                defaultValue: "OAuth 授权",
+              {t("windsurf.actions.addDevinCode", {
+                defaultValue: "Devin 授权码",
               })}
             </Button>
             <Button
@@ -496,7 +413,7 @@ export default function WindsurfAccountsPanel() {
           <div className="rounded-xl border border-dashed border-border-default p-10 text-center text-sm text-muted-foreground">
             {t("windsurf.empty", {
               defaultValue:
-                "还没有 Windsurf 账号。可导入本机登录态、邮箱密码登录、OAuth 授权或添加 Token。",
+                "还没有 Windsurf 账号。可导入本机登录态、邮箱密码登录、使用 Devin 授权码或添加 Token。",
             })}
           </div>
         ) : (
@@ -669,149 +586,104 @@ export default function WindsurfAccountsPanel() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={oauthDialogOpen} onOpenChange={handleCloseOauthDialog}>
-        <DialogContent className="max-w-lg">
+      <Dialog
+        open={devinCodeDialogOpen}
+        onOpenChange={handleDevinCodeDialogChange}
+      >
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {t("windsurf.oauth.title", {
-                defaultValue: "OAuth 授权登录 Windsurf",
+              {t("windsurf.devinCode.title", {
+                defaultValue: "通过 Devin 授权码登录 Windsurf",
               })}
             </DialogTitle>
             <DialogDescription>
-              {t("windsurf.oauth.description", {
+              {t("windsurf.devinCode.description", {
                 defaultValue:
-                  "在浏览器完成 Windsurf 授权。若回调未能自动返回，可粘贴完整回调 URL。",
+                  "在浏览器中完成 Devin 授权，然后粘贴网页显示的授权码。",
               })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 px-6 py-5">
-            {!oauthSession && !oauthError ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {t("windsurf.oauth.preparing", {
-                  defaultValue: "正在准备授权信息…",
+            <Input
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+              placeholder={t("windsurf.addPassword.label", {
+                defaultValue: "账号名称（可选）",
+              })}
+            />
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">
+                {t("windsurf.devinCode.linkLabel", {
+                  defaultValue: "授权链接",
                 })}
+              </label>
+              <Input
+                value={devinAuthUrl}
+                readOnly
+                className="font-mono text-xs"
+              />
+            </div>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                void settingsApi.openExternal(devinAuthUrl).catch((error) => {
+                  toast.error(String(error));
+                });
+              }}
+            >
+              <Globe className="mr-2 h-4 w-4" />
+              {t("windsurf.devinCode.openBrowser", {
+                defaultValue: "打开授权页面",
+              })}
+            </Button>
+            <div className="space-y-1">
+              <label className="text-xs text-muted-foreground">
+                {t("windsurf.devinCode.codeLabel", {
+                  defaultValue: "Devin 授权码",
+                })}
+              </label>
+              <Input
+                type="password"
+                value={devinCode}
+                onChange={(event) => {
+                  setDevinCode(event.target.value);
+                  setDevinCodeError(null);
+                }}
+                placeholder={t("windsurf.devinCode.codePlaceholder", {
+                  defaultValue: "粘贴 Devin 授权码",
+                })}
+                autoComplete="off"
+              />
+            </div>
+            {devinCodeError && (
+              <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                {devinCodeError}
               </div>
-            ) : (
-              <>
-                {oauthSession && (
-                  <>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">
-                        {t("windsurf.oauth.linkLabel", {
-                          defaultValue: "授权链接",
-                        })}
-                      </label>
-                      <Input
-                        value={oauthSession.verificationUri}
-                        readOnly
-                        className="font-mono text-xs"
-                      />
-                    </div>
-                    {oauthSession.callbackUrl && (
-                      <p className="text-xs text-muted-foreground">
-                        {t("windsurf.oauth.callbackHint", {
-                          defaultValue: "本地回调地址：{{url}}",
-                          url: oauthSession.callbackUrl,
-                        })}
-                      </p>
-                    )}
-                    <Button
-                      className="w-full"
-                      onClick={() => {
-                        void settingsApi
-                          .openExternal(oauthSession.verificationUri)
-                          .catch((error) => {
-                            toast.error(String(error));
-                          });
-                      }}
-                    >
-                      <Globe className="mr-2 h-4 w-4" />
-                      {t("windsurf.oauth.openBrowser", {
-                        defaultValue: "在浏览器中打开",
-                      })}
-                    </Button>
-                    <div className="space-y-1">
-                      <label className="text-xs text-muted-foreground">
-                        {t("windsurf.oauth.manualCallbackLabel", {
-                          defaultValue: "手动粘贴回调 URL",
-                        })}
-                      </label>
-                      <div className="flex gap-2">
-                        <Input
-                          value={manualCallbackUrl}
-                          onChange={(event) =>
-                            setManualCallbackUrl(event.target.value)
-                          }
-                          placeholder={t(
-                            "windsurf.oauth.manualCallbackPlaceholder",
-                            {
-                              defaultValue:
-                                "http://127.0.0.1:端口/windsurf-auth-callback?access_token=...&state=...",
-                            },
-                          )}
-                          className="font-mono text-xs"
-                        />
-                        <Button
-                          variant="outline"
-                          disabled={
-                            !manualCallbackUrl.trim() ||
-                            actions.oauthSubmitCallbackUrl.isPending
-                          }
-                          onClick={() => void handleSubmitCallbackUrl()}
-                        >
-                          {actions.oauthSubmitCallbackUrl.isPending ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            t("windsurf.oauth.submitCallback", {
-                              defaultValue: "提交",
-                            })
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  </>
-                )}
-                {oauthWaiting && !oauthError && (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    {t("windsurf.oauth.waiting", {
-                      defaultValue: "等待授权完成…",
-                    })}
-                  </div>
-                )}
-                {oauthError && (
-                  <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                    {oauthError}
-                  </div>
-                )}
-              </>
             )}
           </div>
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => void handleCloseOauthDialog(false)}
+              onClick={() => handleDevinCodeDialogChange(false)}
             >
               {t("common.cancel")}
             </Button>
             <Button
-              variant="secondary"
-              disabled={actions.oauthLoginStart.isPending}
-              onClick={() => {
-                void (async () => {
-                  await cancelOauthSession();
-                  resetOauthState();
-                  await startOauthFlow();
-                })();
-              }}
+              disabled={!devinCode.trim() || actions.addByDevinCode.isPending}
+              onClick={() => void handleAddDevinCode()}
             >
-              {actions.oauthLoginStart.isPending && (
+              {actions.addByDevinCode.isPending && (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               )}
-              {t("windsurf.oauth.retry", {
-                defaultValue: "重新授权",
-              })}
+              {actions.addByDevinCode.isPending
+                ? t("windsurf.devinCode.submitting", {
+                    defaultValue: "正在提交…",
+                  })
+                : t("windsurf.devinCode.submit", {
+                    defaultValue: "提交授权码",
+                  })}
             </Button>
           </DialogFooter>
         </DialogContent>

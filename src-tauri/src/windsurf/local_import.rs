@@ -8,7 +8,7 @@ use super::paths;
 
 const AUTH_STATUS_KEY: &str = "windsurfAuthStatus";
 const EXTENSION_STATE_KEY: &str = "codeium.windsurf";
-const MAX_AUTH_STATUS_BYTES: usize = 512 * 1024;
+const MAX_AUTH_STATUS_BYTES: usize = 16 * 1024 * 1024;
 
 pub fn read_local_auth_status() -> Result<Option<Value>, AppError> {
     let db_path = paths::state_db_path()?;

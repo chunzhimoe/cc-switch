@@ -20,6 +20,8 @@ const GET_CURRENT_USER_URL: &str =
     "https://windsurf.com/_backend/exa.seat_management_pb.SeatManagementService/GetCurrentUser";
 pub const USER_STATUS_URL: &str =
     "https://server.self-serve.windsurf.com/exa.seat_management_pb.SeatManagementService/GetUserStatus";
+const DEVIN_SEAT_MANAGEMENT_BASE_URL: &str =
+    "https://server.codeium.com/exa.seat_management_pb.SeatManagementService";
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
 
 #[derive(Debug, Clone)]
@@ -39,6 +41,16 @@ pub struct FullRefreshResult {
     pub user_status: Option<Value>,
 }
 
+#[derive(Debug, Clone)]
+pub struct DevinCodeAuthorization {
+    pub session_token: String,
+    pub name: String,
+    pub email: Option<String>,
+    pub user_id: Option<String>,
+    pub account_id: Option<String>,
+    pub org_id: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 struct PasswordLoginResponse {
     token: Option<String>,
@@ -51,6 +63,77 @@ fn client() -> Result<Client, String> {
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|error| format!("构建 Windsurf 登录客户端失败: {error}"))
+}
+
+pub async fn exchange_devin_code(code: &str) -> Result<DevinCodeAuthorization, String> {
+    let code = code.trim();
+    if code.is_empty() {
+        return Err("授权码不能为空".to_string());
+    }
+    let http = client()?;
+    let response = http
+        .post(format!(
+            "{DEVIN_SEAT_MANAGEMENT_BASE_URL}/ExchangeDevinCode"
+        ))
+        .header("Content-Type", "application/json")
+        .header("Connect-Protocol-Version", "1")
+        .json(&json!({ "code": code }))
+        .send()
+        .await
+        .map_err(|error| format!("ExchangeDevinCode 请求失败: {error}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(match status.as_u16() {
+            400 | 401 | 403 => "Devin 拒绝了该授权码，请重新获取授权码后重试".to_string(),
+            _ => format!("ExchangeDevinCode HTTP {status}"),
+        });
+    }
+    let exchange: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("解析 ExchangeDevinCode 响应失败: {error}"))?;
+    let session_token = json_string(&exchange, &["sessionToken", "session_token"])
+        .filter(|token| token.starts_with("devin-session-token$"))
+        .ok_or_else(|| "Devin 授权响应缺少有效 sessionToken".to_string())?;
+
+    let response = http
+        .post(format!(
+            "{DEVIN_SEAT_MANAGEMENT_BASE_URL}/GetCurrentUserName"
+        ))
+        .header("Content-Type", "application/json")
+        .header("Connect-Protocol-Version", "1")
+        .header("X-Auth-Token", session_token.as_str())
+        .json(&json!({}))
+        .send()
+        .await
+        .map_err(|error| format!("GetCurrentUserName 请求失败: {error}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("GetCurrentUserName HTTP {status}"));
+    }
+    let identity: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("解析 GetCurrentUserName 响应失败: {error}"))?;
+    let name = json_string(&identity, &["name"])
+        .ok_or_else(|| "Devin 授权响应缺少用户信息".to_string())?;
+
+    Ok(DevinCodeAuthorization {
+        session_token,
+        name,
+        email: json_string(&identity, &["email"]),
+        user_id: json_string(&identity, &["userId", "user_id"]),
+        account_id: json_string(&exchange, &["accountId", "account_id"]),
+        org_id: json_string(&exchange, &["primaryOrgId", "primary_org_id"]),
+    })
+}
+
+fn json_string(value: &Value, keys: &[&str]) -> Option<String> {
+    keys.iter()
+        .find_map(|key| value.get(*key).and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
 }
 
 pub async fn login_with_password(

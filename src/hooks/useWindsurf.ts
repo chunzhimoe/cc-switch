@@ -50,25 +50,10 @@ export function useWindsurfActions() {
     }) => windsurfApi.addByPassword(email, password, label),
     onSuccess: invalidate,
   });
-  const oauthLoginStart = useMutation({
-    mutationFn: () => windsurfApi.oauthLoginStart(),
-  });
-  const oauthLoginComplete = useMutation({
-    mutationFn: (loginId: string) => windsurfApi.oauthLoginComplete(loginId),
+  const addByDevinCode = useMutation({
+    mutationFn: ({ code, label }: { code: string; label?: string }) =>
+      windsurfApi.addByDevinCode(code, label),
     onSuccess: invalidate,
-  });
-  const oauthLoginCancel = useMutation({
-    mutationFn: (loginId?: string | null) =>
-      windsurfApi.oauthLoginCancel(loginId),
-  });
-  const oauthSubmitCallbackUrl = useMutation({
-    mutationFn: ({
-      loginId,
-      callbackUrl,
-    }: {
-      loginId: string;
-      callbackUrl: string;
-    }) => windsurfApi.oauthSubmitCallbackUrl(loginId, callbackUrl),
   });
   const deleteAccount = useMutation({
     mutationFn: (accountId: string) => windsurfApi.deleteAccount(accountId),
@@ -87,10 +72,7 @@ export function useWindsurfActions() {
     importLocal,
     addByToken,
     addByPassword,
-    oauthLoginStart,
-    oauthLoginComplete,
-    oauthLoginCancel,
-    oauthSubmitCallbackUrl,
+    addByDevinCode,
     deleteAccount,
     switchAccount,
     detectAppPath,

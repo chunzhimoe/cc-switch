@@ -6,10 +6,9 @@ use crate::app_config::AppType;
 use crate::provider::Provider;
 use crate::store::AppState;
 use crate::windsurf::account::{
-    self, new_account_from_auth1_refresh, new_token_account, WindsurfAccount,
-    WindsurfAccountSummary,
+    self, new_account_from_auth1_refresh, new_account_from_devin_code, new_token_account,
+    WindsurfAccount, WindsurfAccountSummary,
 };
-use crate::windsurf::browser_oauth::{self, WindsurfOAuthStartResponse};
 use crate::windsurf::{devin_oauth, local_import, paths, process};
 
 #[derive(Debug, Serialize)]
@@ -108,32 +107,16 @@ pub async fn add_windsurf_account_with_password(
 }
 
 #[tauri::command]
-pub async fn windsurf_oauth_login_start() -> Result<WindsurfOAuthStartResponse, String> {
-    browser_oauth::start_login().await
-}
-
-#[tauri::command]
-pub async fn windsurf_oauth_login_complete(
+pub async fn add_windsurf_account_with_devin_code(
     state: State<'_, AppState>,
-    login_id: String,
+    code: String,
+    label: Option<String>,
 ) -> Result<WindsurfAccountSummary, String> {
-    let account = browser_oauth::complete_login(&login_id).await?;
+    let authorization = devin_oauth::exchange_devin_code(&code).await?;
+    let account = new_account_from_devin_code(&authorization, label);
     let account = account::upsert_account(account).map_err(|error| error.to_string())?;
     save_provider_pointer(state.inner(), &account).map_err(|error| error.to_string())?;
     Ok(account.summary())
-}
-
-#[tauri::command]
-pub fn windsurf_oauth_login_cancel(login_id: Option<String>) -> Result<(), String> {
-    browser_oauth::cancel_login(login_id.as_deref())
-}
-
-#[tauri::command]
-pub fn windsurf_oauth_submit_callback_url(
-    login_id: String,
-    callback_url: String,
-) -> Result<(), String> {
-    browser_oauth::submit_callback_url(&login_id, &callback_url)
 }
 
 #[tauri::command]

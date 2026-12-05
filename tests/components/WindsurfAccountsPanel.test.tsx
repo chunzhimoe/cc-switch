@@ -48,10 +48,7 @@ vi.mock("@/hooks/useWindsurf", () => ({
     importLocal: idleAction,
     addByToken: idleAction,
     addByPassword: idleAction,
-    oauthLoginStart: idleAction,
-    oauthLoginComplete: idleAction,
-    oauthLoginCancel: idleAction,
-    oauthSubmitCallbackUrl: idleAction,
+    addByDevinCode: idleAction,
   }),
 }));
 
@@ -157,5 +154,33 @@ describe("WindsurfAccountsPanel switch feedback", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(error));
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
+  });
+});
+
+describe("WindsurfAccountsPanel Devin authorization code", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    idleAction.mutateAsync.mockReset();
+  });
+
+  it("submits the pasted code through the Devin code action", async () => {
+    idleAction.mutateAsync.mockResolvedValue({ label: "Devin User" });
+    render(<WindsurfAccountsPanel />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Devin 授权码" }));
+    fireEvent.change(screen.getByPlaceholderText("粘贴 Devin 授权码"), {
+      target: { value: "  devin-code-fixture  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "提交授权码" }));
+
+    await waitFor(() =>
+      expect(idleAction.mutateAsync).toHaveBeenCalledWith({
+        code: "devin-code-fixture",
+        label: undefined,
+      }),
+    );
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Windsurf 账号已添加"),
+    );
   });
 });

@@ -5751,7 +5751,7 @@
   },
   "windsurf": {
     "title": "Windsurf accounts",
-    "empty": "No Windsurf accounts yet. Import the local session, sign in with email/password, use OAuth, or add a token.",
+    "empty": "Noch keine Windsurf-Konten. Importieren Sie die lokale Sitzung, melden Sie sich mit E-Mail/Passwort an, verwenden Sie einen Devin-Autorisierungscode oder fügen Sie ein Token hinzu.",
     "current": "Current",
     "status": {
       "running": "Running",
@@ -5769,7 +5769,7 @@
       "detect": "Detect again",
       "importLocal": "Import local account",
       "addPassword": "Email/password login",
-      "addOauth": "OAuth sign-in",
+      "addDevinCode": "Devin-Autorisierungscode",
       "addToken": "Add token",
       "switch": "Switch and restart"
     },
@@ -5796,19 +5796,15 @@
       "email": "Email",
       "password": "Password"
     },
-    "oauth": {
-      "title": "Sign in to Windsurf with OAuth",
-      "description": "Finish Windsurf authorization in the browser. If the callback does not return automatically, paste the full callback URL.",
-      "preparing": "Preparing authorization…",
-      "linkLabel": "Authorization link",
-      "callbackHint": "Local callback URL: {{url}}",
-      "openBrowser": "Open in browser",
-      "manualCallbackLabel": "Paste callback URL",
-      "manualCallbackPlaceholder": "http://127.0.0.1:port/windsurf-auth-callback?access_token=...&state=...",
-      "submitCallback": "Submit",
-      "waiting": "Waiting for authorization…",
-      "retry": "Retry authorization",
-      "callbackAccepted": "Callback accepted, finishing sign-in…"
+    "devinCode": {
+      "title": "Mit Devin-Autorisierungscode bei Windsurf anmelden",
+      "description": "Schließen Sie die Devin-Autorisierung im Browser ab und fügen Sie dann den auf der Seite angezeigten Autorisierungscode ein.",
+      "openBrowser": "Autorisierungsseite öffnen",
+      "linkLabel": "Autorisierungslink",
+      "codeLabel": "Devin-Autorisierungscode",
+      "codePlaceholder": "Autorisierungscode einfügen",
+      "submit": "Code senden",
+      "submitting": "Wird gesendet…"
     },
     "switchConfirm": {
       "title": "Switch Windsurf account",

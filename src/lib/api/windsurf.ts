@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { generateUUID } from "@/utils/uuid";
 
 export interface WindsurfAccountSummary {
   id: string;
@@ -28,13 +29,16 @@ export interface WindsurfStatus {
   rulesPath: string;
 }
 
-export interface WindsurfOAuthStartResponse {
-  loginId: string;
-  verificationUri: string;
-  verificationUriComplete?: string | null;
-  expiresIn: number;
-  intervalSeconds: number;
-  callbackUrl?: string | null;
+export function createDevinAuthorizationUrl(): string {
+  const url = new URL("https://app.devin.ai/auth/windsurf/show-auth-code");
+  url.search = new URLSearchParams({
+    prompt: "select_account",
+    state: generateUUID(),
+    intent: "windsurf",
+    workflow: "",
+    from: "redirect",
+  }).toString();
+  return url.toString();
 }
 
 export const windsurfApi = {
@@ -68,27 +72,13 @@ export const windsurfApi = {
     });
   },
 
-  async oauthLoginStart(): Promise<WindsurfOAuthStartResponse> {
-    return await invoke("windsurf_oauth_login_start");
-  },
-
-  async oauthLoginComplete(loginId: string): Promise<WindsurfAccountSummary> {
-    return await invoke("windsurf_oauth_login_complete", { loginId });
-  },
-
-  async oauthLoginCancel(loginId?: string | null): Promise<void> {
-    await invoke("windsurf_oauth_login_cancel", {
-      loginId: loginId ?? null,
-    });
-  },
-
-  async oauthSubmitCallbackUrl(
-    loginId: string,
-    callbackUrl: string,
-  ): Promise<void> {
-    await invoke("windsurf_oauth_submit_callback_url", {
-      loginId,
-      callbackUrl,
+  async addByDevinCode(
+    code: string,
+    label?: string,
+  ): Promise<WindsurfAccountSummary> {
+    return await invoke("add_windsurf_account_with_devin_code", {
+      code,
+      label: label ?? null,
     });
   },
 

@@ -271,26 +271,23 @@ pub fn new_token_account(
     Ok(account)
 }
 
-pub fn new_account_from_oauth(
-    api_key: String,
-    api_server_url: String,
-    name: Option<String>,
-    email: Option<String>,
-    user_status: Option<Value>,
+pub fn new_account_from_devin_code(
+    auth: &super::devin_oauth::DevinCodeAuthorization,
+    label: Option<String>,
 ) -> WindsurfAccount {
     let now = Utc::now().timestamp();
-    let email = email
+    let email = auth
+        .email
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToString::to_string);
-    let display = name
+    let display = label
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToString::to_string)
-        .or_else(|| email.clone())
-        .unwrap_or_else(|| "Windsurf Account".to_string());
+        .unwrap_or_else(|| auth.name.trim().to_string());
     let login = email
         .as_deref()
         .and_then(|value| value.split('@').next())
@@ -299,10 +296,11 @@ pub fn new_account_from_oauth(
         .unwrap_or_else(|| display.clone());
 
     let mut auth_status = serde_json::json!({
-        "apiKey": api_key,
+        "apiKey": auth.session_token.clone(),
+        "sessionToken": auth.session_token.clone(),
         "name": display,
-        "authMethod": "firebase",
-        "apiServerUrl": api_server_url,
+        "authMethod": "auth1",
+        "apiServerUrl": "https://server.self-serve.windsurf.com",
         "status": "SignedIn",
     });
     if let Some(object) = auth_status.as_object_mut() {
@@ -316,11 +314,14 @@ pub fn new_account_from_oauth(
                 }),
             );
         }
-        if let Some(status) = &user_status {
-            object.insert("userStatus".to_string(), status.clone());
-            if let Some(plan_status) = status.get("planStatus") {
-                object.insert("planStatus".to_string(), plan_status.clone());
-            }
+        if let Some(account_id) = &auth.account_id {
+            object.insert("accountId".to_string(), Value::String(account_id.clone()));
+        }
+        if let Some(org_id) = &auth.org_id {
+            object.insert("primaryOrgId".to_string(), Value::String(org_id.clone()));
+        }
+        if let Some(user_id) = &auth.user_id {
+            object.insert("userId".to_string(), Value::String(user_id.clone()));
         }
     }
 
@@ -331,32 +332,22 @@ pub fn new_account_from_oauth(
         github_name: Some(display),
         github_email: email,
         tags: None,
-        github_access_token: String::new(),
+        github_access_token: auth.session_token.clone(),
         copilot_token: String::new(),
-        windsurf_api_key: Some(api_key.clone()),
-        windsurf_api_server_url: Some(api_server_url),
-        windsurf_auth_token: Some(api_key),
-        windsurf_user_status: user_status
-            .as_ref()
-            .and_then(|value| value.get("userStatus").cloned())
-            .or_else(|| user_status.clone()),
-        windsurf_plan_status: user_status
-            .as_ref()
-            .and_then(|value| value.get("planStatus").cloned())
-            .or_else(|| {
-                user_status
-                    .as_ref()
-                    .and_then(|value| value.pointer("/userStatus/planStatus").cloned())
-            }),
+        windsurf_api_key: Some(auth.session_token.clone()),
+        windsurf_api_server_url: Some("https://server.self-serve.windsurf.com".to_string()),
+        windsurf_auth_token: Some(auth.session_token.clone()),
+        windsurf_user_status: None,
+        windsurf_plan_status: None,
         windsurf_auth_status_raw: Some(auth_status),
         quota_query_last_error: None,
         quota_query_last_error_at: None,
-        usage_updated_at: Some(now),
-        windsurf_token_type: Some("firebase".to_string()),
+        usage_updated_at: None,
+        windsurf_token_type: Some("devin-session".to_string()),
         devin_auth1_token: None,
-        devin_account_id: None,
-        devin_org_id: None,
-        devin_session_token: None,
+        devin_account_id: auth.account_id.clone(),
+        devin_org_id: auth.org_id.clone(),
+        devin_session_token: Some(auth.session_token.clone()),
         devin_user_status_proto_b64: None,
         created_at: now,
         last_used: now,
@@ -782,7 +773,7 @@ impl WindsurfAccount {
 
 #[cfg(test)]
 mod tests {
-    use super::super::devin_oauth::FullRefreshResult;
+    use super::super::devin_oauth::{DevinCodeAuthorization, FullRefreshResult};
     use super::*;
     use serde_json::json;
 
@@ -798,6 +789,17 @@ mod tests {
         }
     }
 
+    fn devin_code_authorization() -> DevinCodeAuthorization {
+        DevinCodeAuthorization {
+            session_token: "devin-session-token$code-session".to_string(),
+            name: "Devin User".to_string(),
+            email: Some("devin.user@example.test".to_string()),
+            user_id: Some("user-fixture".to_string()),
+            account_id: Some("account-fixture".to_string()),
+            org_id: Some("org-fixture".to_string()),
+        }
+    }
+
     fn password_account() -> WindsurfAccount {
         let result = refresh_result();
         new_account_from_auth1_refresh(
@@ -806,6 +808,85 @@ mod tests {
             &result.auth1_token,
             &result,
         )
+    }
+
+    #[test]
+    fn devin_code_account_stores_session_token_in_all_credential_slots() {
+        let auth = devin_code_authorization();
+        let account = new_account_from_devin_code(&auth, None);
+        assert_eq!(account.github_login, "devin.user");
+        assert_eq!(account.github_name, Some("Devin User".to_string()));
+        assert_eq!(account.github_email, auth.email);
+        assert_eq!(account.github_access_token, auth.session_token);
+        assert_eq!(account.windsurf_api_key, Some(auth.session_token.clone()));
+        assert_eq!(
+            account.windsurf_auth_token,
+            Some(auth.session_token.clone())
+        );
+        assert_eq!(
+            account.devin_session_token,
+            Some(auth.session_token.clone())
+        );
+        assert_eq!(
+            account.windsurf_api_server_url,
+            Some("https://server.self-serve.windsurf.com".to_string())
+        );
+        assert_eq!(
+            account.windsurf_token_type,
+            Some("devin-session".to_string())
+        );
+        assert_eq!(account.devin_auth1_token, None);
+        assert_eq!(account.devin_account_id, auth.account_id);
+        assert_eq!(account.devin_org_id, auth.org_id);
+        assert_eq!(account.usage_updated_at, None);
+        assert!(!account.id.is_empty());
+    }
+
+    #[test]
+    fn devin_code_auth_status_contains_identity_fields() {
+        let auth = devin_code_authorization();
+        let account = new_account_from_devin_code(&auth, None);
+        let raw = account.windsurf_auth_status_raw.unwrap();
+        assert_eq!(raw["apiKey"], json!(auth.session_token));
+        assert_eq!(raw["sessionToken"], json!(auth.session_token));
+        assert_eq!(raw["name"], json!("Devin User"));
+        assert_eq!(raw["authMethod"], json!("auth1"));
+        assert_eq!(
+            raw["apiServerUrl"],
+            json!("https://server.self-serve.windsurf.com")
+        );
+        assert_eq!(raw["status"], json!("SignedIn"));
+        assert_eq!(raw["email"], json!("devin.user@example.test"));
+        assert_eq!(
+            raw["user"],
+            json!({"name": "Devin User", "email": "devin.user@example.test"})
+        );
+        assert_eq!(raw["accountId"], json!("account-fixture"));
+        assert_eq!(raw["primaryOrgId"], json!("org-fixture"));
+        assert_eq!(raw["userId"], json!("user-fixture"));
+    }
+
+    #[test]
+    fn devin_code_label_overrides_display_name() {
+        let account = new_account_from_devin_code(
+            &devin_code_authorization(),
+            Some("  Work Devin  ".to_string()),
+        );
+        assert_eq!(account.github_name, Some("Work Devin".to_string()));
+        assert_eq!(account.summary().label, "Work Devin");
+        assert_eq!(account.github_login, "devin.user");
+    }
+
+    #[test]
+    fn devin_code_without_email_uses_display_login_and_omits_email_identity() {
+        let mut auth = devin_code_authorization();
+        auth.email = None;
+        let account = new_account_from_devin_code(&auth, None);
+        assert_eq!(account.github_login, "Devin User");
+        assert_eq!(account.github_email, None);
+        let raw = account.windsurf_auth_status_raw.unwrap();
+        assert!(raw.get("email").is_none());
+        assert!(raw.get("user").is_none());
     }
 
     #[test]

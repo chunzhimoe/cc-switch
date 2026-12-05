@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-05 Devin 本机导入修复与授权码登录](./2026-12-05_Devin导入与授权码登录.md) — 本机 Devin auth status 1.1MB 超过 512KiB 限制，上限提至 16MiB；删除已失效的 redirect_uri 浏览器 OAuth，改为 cockpit-tools 同款 Devin 授权码登录（ExchangeDevinCode）。
 - [2026-12-05 v4.0.48 发布](./2026-12-05_v4.0.48发布.md) — 版本号升到 4.0.48 并新增应用内更新摘要，发布 Windsurf 面板布局修复与 macOS 仅 arm64 构建。
 - [2026-12-05 macOS 发布只构建 arm64](./2026-12-05_macOS仅构建arm64.md) — Release 去掉 x86_64 macOS 编译与 universal 合并，改为 aarch64-apple-darwin 打包，latest.json 只写 darwin-aarch64。
 - [2026-12-05 Windsurf 面板头部布局修复](./2026-12-05_Windsurf面板头部布局修复.md) — 头部按钮组 shrink-0 挤压左列；改为标题+按钮一行可换行，路径输入框移到下方整宽 grid。
