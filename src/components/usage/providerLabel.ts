@@ -23,6 +23,12 @@ const SESSION_PROVIDER_APPS: Record<string, AppId> = {
   "Copilot CLI (Session)": "copilot",
   "DeepSeek Harness (Session)": "dsh",
   "ZCode (Session)": "zcode",
+  "Devin (Session)": "windsurf",
+};
+
+/** Placeholder names whose app label differs from the app id's normal display name. */
+const SESSION_PROVIDER_APP_NAMES: Record<string, string> = {
+  "Devin (Session)": "Devin",
 };
 
 /**
@@ -63,7 +69,9 @@ export function getUsageProviderLabel(
   const app = SESSION_PROVIDER_APPS[name];
   if (!app) return { label: name, shortLabel: name };
   return {
-    label: t("usage.sessionProvider.label", { app: APP_DISPLAY_NAME[app] }),
+    label: t("usage.sessionProvider.label", {
+      app: SESSION_PROVIDER_APP_NAMES[name] ?? APP_DISPLAY_NAME[app],
+    }),
     shortLabel: t("usage.sessionProvider.short"),
     hint: t("usage.sessionProvider.hint"),
   };

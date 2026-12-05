@@ -23,6 +23,9 @@ describe("getUsageProviderLabel", () => {
     expect(getUsageProviderLabel("Oh My Pi (Session)", t).label).toBe(
       "usage.sessionProvider.label:Oh My Pi",
     );
+    expect(getUsageProviderLabel("Devin (Session)", t).label).toBe(
+      "usage.sessionProvider.label:Devin",
+    );
   });
 
   it("translates every placeholder name the backend can return", () => {

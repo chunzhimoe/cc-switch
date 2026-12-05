@@ -204,8 +204,9 @@ export interface UsageRangeSelection {
  * Desktop's full usage. The backend collapses `claude-desktop → claude` in
  * every dashboard query (see `folded_app_type_sql`).
  * `opencode`, `pi` and `omp` have no proxy handler; their usage reaches this
- * dashboard through session importers. `openclaw` / `hermes` appear only as
- * managed apps elsewhere.
+ * dashboard through session importers. `windsurf` usage reaches it through the
+ * Devin session importer. `openclaw` / `hermes` appear only as managed apps
+ * elsewhere.
  */
 export type AppType =
   | "claude"
@@ -222,7 +223,8 @@ export type AppType =
   | "copilot"
   | "workbuddy"
   | "codebuddy"
-  | "zcode";
+  | "zcode"
+  | "windsurf";
 
 export type AppTypeFilter = "all" | AppType;
 
@@ -242,6 +244,7 @@ export const KNOWN_APP_TYPES: ReadonlyArray<AppType> = [
   "workbuddy",
   "codebuddy",
   "zcode",
+  "windsurf",
 ];
 
 const NO_CACHE_WRITE_APP_TYPES: ReadonlySet<string> = new Set([
