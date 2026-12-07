@@ -41,6 +41,7 @@ use keychain::AgyLoginStore;
 
 const STORE_FILENAME: &str = "agy_accounts.json";
 const STASH_FILENAME: &str = "agy-login-stash.json";
+pub const AGY_ACCOUNT_PROVIDER_PREFIX: &str = "_agy_account:";
 /// 在 agy 里登录最多等这么久，过了就当放弃。
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -52,6 +53,76 @@ static LAST_KNOWN: std::sync::Mutex<Option<AgyAccountStatus>> = std::sync::Mutex
 /// 还没读过钥匙串时 `current_account_id` 为 `None`。
 pub fn last_known_status() -> Option<AgyAccountStatus> {
     LAST_KNOWN.lock_recover().clone()
+}
+
+pub fn normalize_account_key(raw: &str) -> Option<String> {
+    let key = raw.trim().to_ascii_lowercase();
+    (!key.is_empty()).then_some(key)
+}
+
+pub fn agy_account_provider_id(account_key: &str) -> String {
+    format!(
+        "{AGY_ACCOUNT_PROVIDER_PREFIX}{}",
+        account_key.trim().to_ascii_lowercase()
+    )
+}
+
+pub fn parse_agy_account_provider_id(provider_id: &str) -> Option<&str> {
+    provider_id
+        .strip_prefix(AGY_ACCOUNT_PROVIDER_PREFIX)
+        .filter(|key| !key.is_empty())
+}
+
+/// Account attribution key for one decoded credential: email first, subject as fallback.
+fn resolve_account_key_from_credential(store: &StoreFile, credential: &Value) -> Option<String> {
+    let claims = identify(store, credential)?;
+    claims
+        .email
+        .as_deref()
+        .and_then(normalize_account_key)
+        .or_else(|| claims.sub.as_deref().and_then(normalize_account_key))
+}
+
+fn last_known_account_key() -> Option<String> {
+    let status = last_known_status()?;
+    let account_id = status.current_account_id?;
+    status
+        .accounts
+        .iter()
+        .find(|account| account.id == account_id)
+        .and_then(|account| account.email.as_deref())
+        .and_then(normalize_account_key)
+        .or_else(|| normalize_account_key(&account_id))
+}
+
+/// Current official Google login for usage attribution. This is synchronous and uses
+/// the non-interactive keychain read; callers must run it away from async executor threads.
+pub fn current_live_account_key_blocking() -> Option<String> {
+    if cfg!(test) || !keychain::supported() {
+        return None;
+    }
+    let login = keychain::AgyLogin::new(
+        crate::config::get_home_dir()
+            .join(".gemini")
+            .join(keychain::STANDALONE_TOKEN_FILENAME),
+    );
+    let raw = match login.read() {
+        Ok(None) => return None,
+        Ok(Some(raw)) => raw,
+        Err(error) => {
+            log::debug!("[AgyAccount] reading live keychain for usage attribution failed: {error}");
+            return last_known_account_key();
+        }
+    };
+    let credential = keychain::decode(&raw).ok()?;
+    if is_logged_out_metadata(&credential) || refresh_token_of(&credential).is_none() {
+        return None;
+    }
+    let store: StoreFile = std::fs::read(crate::config::get_app_config_dir().join(STORE_FILENAME))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    resolve_account_key_from_credential(&store, &credential)
 }
 
 /// 记下账号表；`current` 为 `Some` 时连同刚从钥匙串读到的当前登录一起记，`None` 沿用上次的。

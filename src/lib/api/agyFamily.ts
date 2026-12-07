@@ -1,0 +1,173 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface AgyFamilyConfig {
+  enabled: boolean;
+  serverUrl: string;
+  apiKey: string;
+  memberId: string;
+  memberName: string;
+  trackedAccounts: string[];
+  reportIntervalSecs: number;
+  sampleQuotaOnSync: boolean;
+  alertsEnabled: boolean;
+  dailyCostLimitUsd: number | null;
+  weeklyCostLimitUsd: number | null;
+  dailyTokenLimit: number | null;
+  sharePctLimit: number | null;
+  lowQuotaRemainingPct: number | null;
+  alertCooldownMins: number;
+}
+
+export interface AgyFamilyStatus {
+  config: AgyFamilyConfig;
+  lastReportAt: number | null;
+  lastReportError: string | null;
+  lastQuotaSampleAt: number | null;
+  currentLiveAccount: string | null;
+  knownLocalAccounts: string[];
+}
+
+export interface FamilyTotals {
+  requestCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  quotaDelta5hPct: number;
+  quotaDeltaWeeklyPct: number;
+}
+
+export interface FamilyMember extends FamilyTotals {
+  memberId: string;
+  memberName: string;
+  costSharePct: number;
+  tokenSharePct: number;
+  sessionCount: number;
+  lastSeenAt: number;
+}
+
+export interface FamilySession {
+  sessionId: string;
+  memberId: string;
+  memberName: string;
+  model: string;
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  quotaDelta5hPct: number;
+  quotaDeltaWeeklyPct: number;
+  quotaDeltas: Record<string, number>;
+  lastSeenAt: number;
+}
+
+export interface FamilyQuotaTier {
+  name: string;
+  utilization: number;
+  remainingPct: number;
+  resetsAt: string | null;
+}
+
+export interface FamilyLatestQuota {
+  capturedAt: number;
+  reportedBy: string;
+  minRemainingPct: number | null;
+  tiers: FamilyQuotaTier[];
+}
+
+export interface FamilySummary {
+  familyName: string;
+  accountKey: string;
+  accounts: string[];
+  range: "today" | "7d" | "30d" | "all" | string;
+  generatedAt: number;
+  familyTotal: FamilyTotals;
+  members: FamilyMember[];
+  myUsage: FamilyMember | null;
+  sessions: FamilySession[];
+  latestQuota: FamilyLatestQuota | null;
+}
+
+export interface AgyFamilyAlert {
+  key: string;
+  kind:
+    | "daily_cost"
+    | "weekly_cost"
+    | "daily_tokens"
+    | "share_pct"
+    | "low_quota"
+    | string;
+  title: string;
+  message: string;
+  severity: "warning" | "critical" | string;
+  currentValue: number;
+  threshold: number;
+  accountKey: string;
+  tierName: string | null;
+}
+
+export interface AgyFamilyAlertEvent {
+  accountKey: string;
+  memberName: string;
+  triggeredAt: number;
+  alerts: AgyFamilyAlert[];
+}
+
+export interface AgyFamilySyncReport {
+  ok: boolean;
+  accountsReported: number;
+  slicesReported: number;
+  quotaSampled: boolean;
+  alerts: AgyFamilyAlert[];
+  summaries: FamilySummary[];
+  errors: string[];
+}
+
+export const defaultAgyFamilyConfig: AgyFamilyConfig = {
+  enabled: false,
+  serverUrl: "",
+  apiKey: "",
+  memberId: "",
+  memberName: "",
+  trackedAccounts: [],
+  reportIntervalSecs: 300,
+  sampleQuotaOnSync: true,
+  alertsEnabled: true,
+  dailyCostLimitUsd: null,
+  weeklyCostLimitUsd: null,
+  dailyTokenLimit: null,
+  sharePctLimit: null,
+  lowQuotaRemainingPct: 20,
+  alertCooldownMins: 30,
+};
+
+export const agyFamilyApi = {
+  getStatus(): Promise<AgyFamilyStatus> {
+    return invoke("get_agy_family_status");
+  },
+
+  saveConfig(config: AgyFamilyConfig): Promise<AgyFamilyConfig> {
+    return invoke("save_agy_family_config", { config });
+  },
+
+  syncNow(forceQuotaSample?: boolean): Promise<AgyFamilySyncReport> {
+    return invoke("sync_agy_family_now", { forceQuotaSample });
+  },
+
+  fetchSummary(
+    accountKey?: string,
+    range?: string,
+    scope?: string,
+  ): Promise<FamilySummary> {
+    return invoke("fetch_agy_family_summary", { accountKey, range, scope });
+  },
+
+  testConnection(serverUrl: string, apiKey: string): Promise<string> {
+    return invoke("test_agy_family_connection", { serverUrl, apiKey });
+  },
+
+  emitTestAlert(): Promise<void> {
+    return invoke("emit_test_agy_family_alert");
+  },
+};

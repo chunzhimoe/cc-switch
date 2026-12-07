@@ -113,6 +113,7 @@ import type { AppMode, StartupAttachFailure } from "@/types/proxy";
 import { DeepLinkImportDialog } from "@/components/DeepLinkImportDialog";
 import { FirstRunNoticeDialog } from "@/components/FirstRunNoticeDialog";
 import { WhatsNewNotice } from "@/components/WhatsNewDialog";
+import { AgyFamilyAlertDialog } from "@/components/usage/AgyFamilyAlertDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverTip } from "@/components/ui/hover-tip";
@@ -2073,6 +2074,16 @@ function App() {
       <FirstRunNoticeDialog />
       <NewLayoutDialog />
       <WhatsNewNotice />
+      <AgyFamilyAlertDialog
+        onOpenFamilyUsage={() => {
+          setCurrentView("usage");
+          window.setTimeout(() => {
+            window.dispatchEvent(
+              new CustomEvent("cc-switch:open-agy-family-sheet"),
+            );
+          }, 0);
+        }}
+      />
     </WindowControlsContext.Provider>
   );
 }

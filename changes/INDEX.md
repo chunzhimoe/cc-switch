@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-07 Antigravity 家庭组用量上报与弹窗提醒](./2026-12-07_Antigravity家庭组用量上报与弹窗提醒.md) — 新增 Antigravity 账号维度用量归因、独立 Cloudflare Workers + D1 家庭组聚合服务，以及 cc-switch 的会话配额百分比归因、阈值/低额度弹窗和家庭组用量面板；本机仅做格式/JSON/静态检查，编译与测试待 CI。
 - [2026-12-05 v4.0.49 发布](./2026-12-05_v4.0.49发布.md) — 版本号升到 4.0.49 并新增应用内更新摘要，发布 Devin 会话用量导入、Devin 授权码登录与本机导入修复。
 - [2026-12-05 Devin 会话用量导入](./2026-12-05_Devin会话用量导入.md) — 新增 Devin CLI/Desktop 本地 sessions.db 与 log.jsonl 逐请求 token 用量导入，按 request_id 跨存储去重，并在 Dashboard 以 windsurf/Devin 展示。
 - [2026-12-05 Devin 本机导入修复与授权码登录](./2026-12-05_Devin导入与授权码登录.md) — 本机 Devin auth status 1.1MB 超过 512KiB 限制，上限提至 16MiB；删除已失效的 redirect_uri 浏览器 OAuth，改为 cockpit-tools 同款 Devin 授权码登录（ExchangeDevinCode）。

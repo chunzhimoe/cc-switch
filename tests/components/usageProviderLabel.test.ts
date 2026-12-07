@@ -53,6 +53,14 @@ describe("getUsageProviderLabel", () => {
     });
   });
 
+  it("labels Antigravity usage attributed to a Google account", () => {
+    expect(getUsageProviderLabel("Antigravity (alice@gmail.com)", t)).toEqual({
+      label: "Antigravity · alice@gmail.com",
+      shortLabel: "alice@gmail.com",
+      hint: "usage.agyAccountProvider.hint",
+    });
+  });
+
   it("keeps real provider names as-is", () => {
     expect(getUsageProviderLabel("DeepSeek", t)).toEqual({
       label: "DeepSeek",

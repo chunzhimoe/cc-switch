@@ -85,6 +85,54 @@ async fn add(manager: &AgyAccountManager, sub: &str) {
     manager.persist(&store).unwrap();
 }
 
+#[test]
+fn agy_account_provider_ids_round_trip_normalized_keys() {
+    assert_eq!(
+        normalize_account_key(" Alice@Example.COM "),
+        Some("alice@example.com".into())
+    );
+    assert_eq!(normalize_account_key(" \t "), None);
+    assert_eq!(
+        agy_account_provider_id(" Alice@Example.COM "),
+        "_agy_account:alice@example.com"
+    );
+    assert_eq!(
+        parse_agy_account_provider_id("_agy_account:alice@example.com"),
+        Some("alice@example.com")
+    );
+    assert_eq!(parse_agy_account_provider_id("_agy_account:"), None);
+    assert_eq!(parse_agy_account_provider_id("_agy_session"), None);
+}
+
+#[test]
+fn resolve_account_key_prefers_email_and_falls_back_to_sub() {
+    let store = StoreFile::default();
+    let email_login = json!({
+        "token": {"refresh_token": "refresh-alice"},
+        "id_token_email": " Alice@Example.COM "
+    });
+    assert_eq!(
+        resolve_account_key_from_credential(&store, &email_login),
+        Some("alice@example.com".into())
+    );
+
+    let sub_login = json!({
+        "token": {"refresh_token": "refresh-subject"},
+        "id_token": id_token("Subject-123", "")
+    });
+    assert_eq!(
+        resolve_account_key_from_credential(&store, &sub_login),
+        Some("subject-123".into())
+    );
+    assert_eq!(
+        resolve_account_key_from_credential(
+            &store,
+            &json!({"token": {"refresh_token": "refresh-unknown"}})
+        ),
+        None
+    );
+}
+
 // 以下测试只在支持切号的平台上有意义。
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 mod switching {

@@ -66,6 +66,14 @@ export function getUsageProviderLabel(
       hint: t("usage.sessionAccountProvider.hint"),
     };
   }
+  const agyAccount = /^Antigravity \((.+)\)$/.exec(name)?.[1];
+  if (agyAccount && agyAccount !== "Session") {
+    return {
+      label: `Antigravity · ${agyAccount}`,
+      shortLabel: agyAccount,
+      hint: t("usage.agyAccountProvider.hint"),
+    };
+  }
   const app = SESSION_PROVIDER_APPS[name];
   if (!app) return { label: name, shortLabel: name };
   return {

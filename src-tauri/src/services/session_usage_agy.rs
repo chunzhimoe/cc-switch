@@ -47,7 +47,11 @@ pub(crate) fn sync_agy_usage_with_cursors(
             .into_iter()
             .filter(|(session, _)| seen.insert(session.clone())),
     );
-    sync_agy_usage_from_files_with_cursors(db, files, cursors)
+    sync_agy_usage_from_files_with_provider(db, files, cursors, || {
+        crate::services::agy_account::current_live_account_key_blocking()
+            .map(|key| crate::services::agy_account::agy_account_provider_id(&key))
+            .unwrap_or_else(|| "_agy_session".to_string())
+    })
 }
 
 #[cfg(test)]
@@ -62,15 +66,27 @@ fn sync_agy_usage_from_files(
     )
 }
 
+#[cfg(test)]
 fn sync_agy_usage_from_files_with_cursors(
     db: &Database,
     files: Vec<(String, PathBuf)>,
     cursors: &crate::services::session_usage::SyncCursors,
 ) -> Result<SessionSyncResult, AppError> {
+    sync_agy_usage_from_files_with_provider(db, files, cursors, || "_agy_session".to_string())
+}
+
+fn sync_agy_usage_from_files_with_provider(
+    db: &Database,
+    files: Vec<(String, PathBuf)>,
+    cursors: &crate::services::session_usage::SyncCursors,
+    mut resolve_official_provider: impl FnMut() -> String,
+) -> Result<SessionSyncResult, AppError> {
     let mut result = SessionSyncResult::default();
     if files.is_empty() {
         return Ok(result);
     }
+    let key_profiles_root = crate::config::get_app_config_dir().join("agy");
+    let mut official_provider = None;
     for (session_id, path) in files {
         result.files_scanned += 1;
         let cursor_key = format!("agy:{}", path.to_string_lossy());
@@ -133,12 +149,22 @@ fn sync_agy_usage_from_files_with_cursors(
             size,
             native_state: &parser_state,
         });
-        match import_records_with_cursor(
+        let provider_id = if path.starts_with(&key_profiles_root) {
+            "_agy_session".to_string()
+        } else if let Some(cached) = &official_provider {
+            cached.clone()
+        } else {
+            let resolved = resolve_official_provider();
+            official_provider = Some(resolved.clone());
+            resolved
+        };
+        match import_records_with_cursor_and_provider(
             db,
             &session_id,
             &rows,
             transcript,
             &recovered,
+            &provider_id,
             sync_cursor,
         ) {
             Ok((imported, skipped)) => {
@@ -253,12 +279,34 @@ fn import_records(
     import_records_with_cursor(db, session, rows, transcript, &[], None)
 }
 
+#[cfg(test)]
 fn import_records_with_cursor(
     db: &Database,
     session: &str,
     rows: &[Value],
     transcript: Option<&Path>,
     recovered: &[native_models::RecoveredStep],
+    sync_cursor: Option<AgySyncCursorUpdate<'_>>,
+) -> Result<(u32, u32), AppError> {
+    import_records_with_cursor_and_provider(
+        db,
+        session,
+        rows,
+        transcript,
+        recovered,
+        "_agy_session",
+        sync_cursor,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn import_records_with_cursor_and_provider(
+    db: &Database,
+    session: &str,
+    rows: &[Value],
+    transcript: Option<&Path>,
+    recovered: &[native_models::RecoveredStep],
+    official_provider_id: &str,
     sync_cursor: Option<AgySyncCursorUpdate<'_>>,
 ) -> Result<(u32, u32), AppError> {
     // step_index 顺序决定模型归属：先按顺序扫一遍切换事件，再给每个响应打上当时的模型。
@@ -422,7 +470,7 @@ fn import_records_with_cursor(
                     .cloned()
                     .unwrap_or_else(|| "_agy_session".to_string()),
             ),
-            _ => (model.clone(), "_agy_session".to_string()),
+            _ => (model.clone(), official_provider_id.to_string()),
         };
         let model = crate::live::project::agy::split_effort_marker(&model)
             .map_or(model.clone(), |(base, _)| base.to_string());
@@ -1133,6 +1181,169 @@ mod tests {
                 (
                     "claude-sonnet-4@20250514".to_string(),
                     "claude-sonnet-4@20250514".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn official_steps_use_the_account_provider_and_stack_steps_keep_the_member() {
+        let _home = crate::test_support::TestHome::new();
+        crate::mode::state::update(&DeviceStore::for_device(), |live| {
+            let agy = live.apps.entry("agy".to_string()).or_default();
+            agy.stack
+                .keys
+                .insert("accttest".to_string(), "deepseek-row".to_string());
+        })
+        .unwrap();
+        let db = Database::memory().unwrap();
+        let rows = vec![
+            json!({"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","model":"gemini-4-argon","input_tokens":100,"output_tokens":7}),
+            json!({"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","model":"ccs-accttest--deepseek-flash@max","input_tokens":200,"output_tokens":8}),
+        ];
+        assert_eq!(
+            import_records_with_cursor_and_provider(
+                &db,
+                "acct",
+                &rows,
+                None,
+                &[],
+                "_agy_account:alice@gmail.com",
+                None,
+            )
+            .unwrap(),
+            (2, 0)
+        );
+        let conn = db.conn.lock().unwrap();
+        let got = conn
+            .prepare("SELECT provider_id FROM proxy_request_logs ORDER BY request_id")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            got,
+            vec![
+                "_agy_account:alice@gmail.com".to_string(),
+                "deepseek-row".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn account_attribution_is_stable_per_session_and_never_rewritten() {
+        let db = Database::memory().unwrap();
+        let alice_rows = vec![
+            json!({"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","model":"gemini-4-argon","input_tokens":100,"output_tokens":7}),
+        ];
+        let bob_rows = vec![
+            json!({"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","model":"gemini-4-argon","input_tokens":200,"output_tokens":8}),
+        ];
+        import_records_with_cursor_and_provider(
+            &db,
+            "alice-session",
+            &alice_rows,
+            None,
+            &[],
+            "_agy_account:alice@gmail.com",
+            None,
+        )
+        .unwrap();
+        import_records_with_cursor_and_provider(
+            &db,
+            "bob-session",
+            &bob_rows,
+            None,
+            &[],
+            "_agy_account:bob@gmail.com",
+            None,
+        )
+        .unwrap();
+        // Re-scanning Alice's transcript while Bob is active may update counters, but must
+        // never rewrite the stored row's account attribution.
+        import_records_with_cursor_and_provider(
+            &db,
+            "alice-session",
+            &alice_rows,
+            None,
+            &[],
+            "_agy_account:bob@gmail.com",
+            None,
+        )
+        .unwrap();
+        let conn = db.conn.lock().unwrap();
+        let got = conn
+            .prepare("SELECT provider_id FROM proxy_request_logs ORDER BY request_id")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            got,
+            vec![
+                "_agy_account:alice@gmail.com".to_string(),
+                "_agy_account:bob@gmail.com".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn private_api_key_profile_files_stay_on_the_legacy_session_provider() {
+        let _home = crate::test_support::TestHome::new();
+        let row = json!({"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","model":"gemini-4-argon","input_tokens":100,"output_tokens":7});
+        let private_dir = crate::config::get_app_config_dir()
+            .join("agy")
+            .join("private-profile")
+            .join("brain/private-session/.system_generated/logs");
+        std::fs::create_dir_all(&private_dir).unwrap();
+        let private_file = private_dir.join("transcript_full.jsonl");
+        std::fs::write(&private_file, format!("{row}\n")).unwrap();
+
+        let temp = tempfile::tempdir().unwrap();
+        let official_file = temp.path().join("transcript_full.jsonl");
+        std::fs::write(&official_file, format!("{row}\n")).unwrap();
+
+        let db = Database::memory().unwrap();
+        let mut resolutions = 0;
+        let result = sync_agy_usage_from_files_with_provider(
+            &db,
+            vec![
+                ("private-session".into(), private_file),
+                ("official-session".into(), official_file),
+            ],
+            &crate::services::session_usage::load_sync_cursors(&db).unwrap(),
+            || {
+                resolutions += 1;
+                "_agy_account:alice@gmail.com".to_string()
+            },
+        )
+        .unwrap();
+        assert_eq!(result.imported, 2);
+        assert_eq!(resolutions, 1);
+        let conn = db.conn.lock().unwrap();
+        let got = conn
+            .prepare("SELECT request_id, provider_id FROM proxy_request_logs ORDER BY request_id")
+            .unwrap()
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            got,
+            vec![
+                (
+                    "agy:official-session:1".to_string(),
+                    "_agy_account:alice@gmail.com".to_string()
+                ),
+                (
+                    "agy:private-session:1".to_string(),
+                    "_agy_session".to_string()
                 ),
             ]
         );

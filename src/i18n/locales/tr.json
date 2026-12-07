@@ -2507,6 +2507,9 @@
       "label": "{{app}} · DeepSeek hesabı (OAuth)",
       "hint": "DeepSeek hesabı oturumuyla yapılan istekler için oturum günlüklerinden okunur; Web ve Desktop bu oturumu paylaştığından kullanımları birleştirilir"
     },
+    "agyAccountProvider": {
+      "hint": "Bu Google hesabı oturumuna atfedilen istekler için oturum günlüklerinden okunur"
+    },
     "stream": "Akış",
     "nonStream": "Yayın dışı",
     "source": "Kaynak",
@@ -2873,6 +2876,116 @@
       "title": "Kullanım ayarları",
       "pricingSummary": "Milyon token başına model fiyatlarını belirleyin veya models.dev üzerinden eşitleyin.",
       "managePricing": "Fiyatlandırmayı yönet…"
+    },
+    "agyFamily": {
+      "open": "Aile kullanımı",
+      "title": "Google AI Ultra aile grubu",
+      "description": "Seçilen Antigravity hesaplarının toplu kullanımını bildirin ve aile üyelerinin kota tüketimini karşılaştırın.",
+      "account": "Antigravity hesabı",
+      "range": "Zaman aralığı",
+      "tabs": {
+        "overview": "Genel bakış",
+        "settings": "Ayarlar"
+      },
+      "ranges": {
+        "today": "Bugün",
+        "7d": "Son 7 gün",
+        "30d": "Son 30 gün",
+        "all": "Tümü"
+      },
+      "actions": {
+        "syncNow": "Şimdi örnekle ve bildir",
+        "openWeb": "Web panosunu aç",
+        "save": "Yapılandırmayı kaydet",
+        "testConnection": "Bağlantıyı test et",
+        "testAlert": "Açılır uyarıyı test et",
+        "addAccount": "Ekle"
+      },
+      "empty": {
+        "title": "Aile raporlaması yapılandırılmadı",
+        "description": "Bildirilecek Antigravity hesaplarını seçin ve paylaşılan sunucuyu girin. Seçilmeyen hesaplar asla dahil edilmez.",
+        "goSettings": "Ayarlara git",
+        "summary": "Henüz aile özeti yüklenmedi."
+      },
+      "quota": {
+        "title": "Son kalan kota",
+        "remaining": "%{{pct}} kaldı",
+        "resets": "Sıfırlanma: {{time}}",
+        "noReset": "Sıfırlanma zamanı bilinmiyor",
+        "empty": "Henüz kota anlık görüntüsü bildirilmedi."
+      },
+      "my": {
+        "cost": "Maliyetim",
+        "tokens": "Tokenlarım",
+        "share": "Aile payı",
+        "quota": "5 saatlik / haftalık kota"
+      },
+      "members": {
+        "title": "Aile üyeleri",
+        "member": "Üye",
+        "cost": "Maliyet",
+        "share": "Pay",
+        "tokens": "Token",
+        "sessions": "Oturum sayısı",
+        "quota": "5 saat / hafta",
+        "me": "(ben)"
+      },
+      "sessions": {
+        "title": "Son oturumlar",
+        "scope": "Oturum kapsamı",
+        "mine": "Benimkiler",
+        "all": "Tüm üyeler",
+        "session": "Oturum",
+        "member": "Üye",
+        "model": "Model",
+        "tokens": "Token",
+        "cost": "Maliyet",
+        "quota": "5 saat / hafta",
+        "active": "Son etkinlik",
+        "empty": "Bu aralıkta oturum yok."
+      },
+      "config": {
+        "connection": "Bağlantı ve kimlik",
+        "enabled": "Aile raporlamasını etkinleştir",
+        "serverUrl": "Sunucu URL'si",
+        "apiKey": "Paylaşılan API anahtarı",
+        "memberName": "Üye adım",
+        "memberId": "Üye kimliğim",
+        "reportInterval": "Raporlama aralığı (saniye)",
+        "sampleQuota": "Eşitlerken /usage örnekle",
+        "trackedAccounts": "Bildirilen Antigravity hesapları",
+        "trackedHint": "Yalnızca işaretlenen hesaplar bildirilir. Bu bilgisayardaki diğer Antigravity hesapları asla karışmaz.",
+        "currentLive": "şu anda oturum açık",
+        "alerts": "Açılır uyarı kuralları",
+        "alertsEnabled": "Açılır uyarıları etkinleştir",
+        "dailyCost": "Günlük maliyet sınırı (USD)",
+        "weeklyCost": "Haftalık maliyet sınırı (USD)",
+        "dailyTokens": "Günlük token sınırı",
+        "sharePct": "Aile maliyet payı sınırı (%)",
+        "lowQuota": "Kalan kota ≤ (%) olduğunda uyar",
+        "cooldown": "Bekleme süresi (dakika)"
+      },
+      "messages": {
+        "saved": "Aile yapılandırması kaydedildi",
+        "synced": "{{accounts}} hesaptan {{slices}} kullanım dilimi bildirildi",
+        "testSent": "Test uyarısı gönderildi"
+      },
+      "alert": {
+        "title": "Aile kullanım uyarısı",
+        "subtitle": "{{account}} · {{time}}",
+        "personalThreshold": "Kişisel eşik",
+        "lowQuota": "Kalan kota düşük",
+        "currentVsThreshold": "Geçerli {{current}} · eşik {{threshold}}",
+        "viewFamily": "Aile kullanımını görüntüle",
+        "acknowledge": "Anladım"
+      },
+      "tiers": {
+        "geminiFiveHour": "Gemini 5 saat",
+        "geminiWeekly": "Gemini haftalık",
+        "geminiArgonWeekly": "Gemini Argon haftalık",
+        "thirdPartyFiveHour": "Claude/GPT 5 saat",
+        "thirdPartyWeekly": "Claude/GPT haftalık"
+      }
     }
   },
   "usageScript": {

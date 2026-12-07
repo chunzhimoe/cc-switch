@@ -2598,6 +2598,9 @@
       "label": "{{app}} · DeepSeek 账号（OAuth）",
       "hint": "从会话日志读取，走的是 DeepSeek 账号登录；Web 和 Desktop 共用这份登录，用量合并统计"
     },
+    "agyAccountProvider": {
+      "hint": "从会话日志读取，按当前 Google 账号登录归属的请求"
+    },
     "stream": "流",
     "nonStream": "非流",
     "source": "来源",
@@ -2964,6 +2967,116 @@
       "title": "用量设置",
       "pricingSummary": "按模型设置每百万 Tokens 的价格，可从 models.dev 同步",
       "managePricing": "管理定价…"
+    },
+    "agyFamily": {
+      "open": "家庭组用量",
+      "title": "Google AI Ultra 家庭组",
+      "description": "汇总上报选定 Antigravity 账号的聚合用量，并比较家庭成员的额度消耗。",
+      "account": "Antigravity 账号",
+      "range": "时间范围",
+      "tabs": {
+        "overview": "概览",
+        "settings": "配置"
+      },
+      "ranges": {
+        "today": "今日",
+        "7d": "近 7 天",
+        "30d": "近 30 天",
+        "all": "全部"
+      },
+      "actions": {
+        "syncNow": "立即采样并上报",
+        "openWeb": "打开网页看板",
+        "save": "保存配置",
+        "testConnection": "测试连接",
+        "testAlert": "测试弹窗提醒",
+        "addAccount": "添加"
+      },
+      "empty": {
+        "title": "尚未配置家庭组上报",
+        "description": "选择要上报的 Antigravity 账号并填写共享服务器。未勾选的账号永远不会混入。",
+        "goSettings": "前往配置",
+        "summary": "还没有加载到家庭组汇总。"
+      },
+      "quota": {
+        "title": "最新剩余额度",
+        "remaining": "剩余 {{pct}}%",
+        "resets": "重置时间 {{time}}",
+        "noReset": "重置时间未知",
+        "empty": "还没有成员上报额度快照。"
+      },
+      "my": {
+        "cost": "我的费用",
+        "tokens": "我的 Token",
+        "share": "家庭占比",
+        "quota": "5h / 周额度"
+      },
+      "members": {
+        "title": "家庭成员",
+        "member": "成员",
+        "cost": "费用",
+        "share": "占比",
+        "tokens": "Token",
+        "sessions": "会话数",
+        "quota": "5h / 周",
+        "me": "（我）"
+      },
+      "sessions": {
+        "title": "最近会话",
+        "scope": "会话范围",
+        "mine": "我的会话",
+        "all": "全部成员",
+        "session": "会话",
+        "member": "成员",
+        "model": "模型",
+        "tokens": "Token",
+        "cost": "费用",
+        "quota": "5h / 周",
+        "active": "最后活跃",
+        "empty": "这个范围内没有会话。"
+      },
+      "config": {
+        "connection": "连接与身份",
+        "enabled": "启用家庭组上报",
+        "serverUrl": "服务端地址",
+        "apiKey": "共享密钥",
+        "memberName": "我的成员名称",
+        "memberId": "我的成员 ID",
+        "reportInterval": "上报间隔（秒）",
+        "sampleQuota": "同步时自动采样 /usage",
+        "trackedAccounts": "上报的 Antigravity 账号",
+        "trackedHint": "只有勾选的账号会被上报，本机其它 Antigravity 账号不会混入。",
+        "currentLive": "当前登录",
+        "alerts": "弹窗提醒规则",
+        "alertsEnabled": "启用弹窗提醒",
+        "dailyCost": "每日费用上限（USD）",
+        "weeklyCost": "每周费用上限（USD）",
+        "dailyTokens": "每日 Token 上限",
+        "sharePct": "家庭组费用占比上限（%）",
+        "lowQuota": "任一窗口剩余额度 ≤（%）时提醒",
+        "cooldown": "冷却时间（分钟）"
+      },
+      "messages": {
+        "saved": "家庭组配置已保存",
+        "synced": "已从 {{accounts}} 个账号上报 {{slices}} 条用量",
+        "testSent": "测试提醒已发送"
+      },
+      "alert": {
+        "title": "家庭组用量提醒",
+        "subtitle": "{{account}} · {{time}}",
+        "personalThreshold": "个人阈值",
+        "lowQuota": "剩余额度偏低",
+        "currentVsThreshold": "当前 {{current}} · 阈值 {{threshold}}",
+        "viewFamily": "查看家庭组用量",
+        "acknowledge": "我知道了"
+      },
+      "tiers": {
+        "geminiFiveHour": "Gemini 5 小时",
+        "geminiWeekly": "Gemini 每周",
+        "geminiArgonWeekly": "Gemini Argon 每周",
+        "thirdPartyFiveHour": "Claude/GPT 5 小时",
+        "thirdPartyWeekly": "Claude/GPT 每周"
+      }
     }
   },
   "usageScript": {

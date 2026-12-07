@@ -1528,6 +1528,56 @@ pub fn run() {
                         run_session_sync(db_for_session_sync.clone(), false).await;
                     }
                 });
+
+                // Google AI Ultra 家庭组上报：启动后先让首轮本地会话同步跑起来，
+                // 之后每分钟检查一次是否到达用户配置的上报间隔。失败只记日志，绝不影响启动。
+                let db_for_agy_family = state.db.clone();
+                let handle_for_agy_family = app_handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(25)).await;
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(60));
+                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        interval.tick().await;
+                        let check_db = db_for_agy_family.clone();
+                        let due = match tauri::async_runtime::spawn_blocking(move || {
+                            let config = crate::services::agy_family::load_config(&check_db)?;
+                            let state = crate::services::agy_family::load_state(&check_db)?;
+                            Ok::<_, crate::error::AppError>(
+                                config.incomplete_reason().is_none()
+                                    && state.last_report_at.is_none_or(|last| {
+                                        chrono::Utc::now().timestamp() - last
+                                            >= config.report_interval_secs as i64
+                                    }),
+                            )
+                        })
+                        .await
+                        {
+                            Ok(Ok(due)) => due,
+                            Ok(Err(error)) => {
+                                log::warn!("Failed to check agy family report schedule: {error}");
+                                false
+                            }
+                            Err(error) => {
+                                log::warn!("Agy family schedule task failed: {error}");
+                                false
+                            }
+                        };
+                        if !due {
+                            continue;
+                        }
+                        if let Err(error) = crate::services::agy_family::report_and_check_alerts(
+                            db_for_agy_family.clone(),
+                            Some(handle_for_agy_family.clone()),
+                            false,
+                            false,
+                        )
+                        .await
+                        {
+                            log::warn!("Agy family background report failed: {error}");
+                        }
+                    }
+                });
             });
 
             // 静默启动：根据设置决定是否显示主窗口
@@ -1601,6 +1651,12 @@ pub fn run() {
             commands::import_default_config,
             commands::get_claude_desktop_status,
             commands::get_agy_desktop_status,
+            commands::get_agy_family_status,
+            commands::save_agy_family_config,
+            commands::sync_agy_family_now,
+            commands::fetch_agy_family_summary,
+            commands::test_agy_family_connection,
+            commands::emit_test_agy_family_alert,
             commands::get_claude_desktop_default_routes,
             commands::import_claude_desktop_providers_from_claude,
             commands::ensure_claude_desktop_official_provider,

@@ -2578,6 +2578,9 @@
       "label": "{{app}} · DeepSeek-Konto (OAuth)",
       "hint": "Aus Sitzungsprotokollen für Anfragen gelesen, die mit der DeepSeek-Kontoanmeldung gestellt wurden; Web und Desktop teilen sich diese Anmeldung, daher wird ihre Nutzung zusammengefasst"
     },
+    "agyAccountProvider": {
+      "hint": "Aus Sitzungsprotokollen für Anfragen gelesen, die dieser Google-Kontoanmeldung zugeordnet sind"
+    },
     "stream": "Stream",
     "nonStream": "Kein Stream",
     "source": "Quelle",
@@ -2944,6 +2947,116 @@
       "title": "Nutzungseinstellungen",
       "pricingSummary": "Preise pro Million Token je Modell festlegen oder von models.dev synchronisieren",
       "managePricing": "Preise verwalten …"
+    },
+    "agyFamily": {
+      "open": "Familien-Nutzung",
+      "title": "Google AI Ultra-Familiengruppe",
+      "description": "Aggregierte Antigravity-Nutzung ausgewählter Konten melden und den Quotenverbrauch der Familie vergleichen.",
+      "account": "Antigravity-Konto",
+      "range": "Zeitraum",
+      "tabs": {
+        "overview": "Übersicht",
+        "settings": "Einstellungen"
+      },
+      "ranges": {
+        "today": "Heute",
+        "7d": "Letzte 7 Tage",
+        "30d": "Letzte 30 Tage",
+        "all": "Alle"
+      },
+      "actions": {
+        "syncNow": "Jetzt erfassen und melden",
+        "openWeb": "Web-Dashboard öffnen",
+        "save": "Konfiguration speichern",
+        "testConnection": "Verbindung testen",
+        "testAlert": "Popup-Benachrichtigung testen",
+        "addAccount": "Hinzufügen"
+      },
+      "empty": {
+        "title": "Familienberichte sind nicht konfiguriert",
+        "description": "Wählen Sie die zu meldenden Antigravity-Konten und geben Sie den gemeinsamen Server ein. Nicht ausgewählte Konten werden niemals einbezogen.",
+        "goSettings": "Zu den Einstellungen",
+        "summary": "Noch keine Familienübersicht geladen."
+      },
+      "quota": {
+        "title": "Aktuelle Restquote",
+        "remaining": "{{pct}} % verbleibend",
+        "resets": "Zurücksetzung: {{time}}",
+        "noReset": "Zurücksetzungszeit unbekannt",
+        "empty": "Es wurde noch kein Quoten-Snapshot gemeldet."
+      },
+      "my": {
+        "cost": "Meine Kosten",
+        "tokens": "Meine Tokens",
+        "share": "Familienanteil",
+        "quota": "5h-/Wochenquote"
+      },
+      "members": {
+        "title": "Familienmitglieder",
+        "member": "Mitglied",
+        "cost": "Kosten",
+        "share": "Anteil",
+        "tokens": "Tokens",
+        "sessions": "Sitzungen",
+        "quota": "5h / Woche",
+        "me": "(ich)"
+      },
+      "sessions": {
+        "title": "Letzte Sitzungen",
+        "scope": "Sitzungsumfang",
+        "mine": "Meine",
+        "all": "Alle Mitglieder",
+        "session": "Sitzung",
+        "member": "Mitglied",
+        "model": "Modell",
+        "tokens": "Tokens",
+        "cost": "Kosten",
+        "quota": "5h / Woche",
+        "active": "Zuletzt aktiv",
+        "empty": "Keine Sitzungen in diesem Zeitraum."
+      },
+      "config": {
+        "connection": "Verbindung und Identität",
+        "enabled": "Familienberichte aktivieren",
+        "serverUrl": "Server-URL",
+        "apiKey": "Gemeinsamer API-Schlüssel",
+        "memberName": "Mein Mitgliedsname",
+        "memberId": "Meine Mitglieds-ID",
+        "reportInterval": "Meldeintervall (Sekunden)",
+        "sampleQuota": "/usage beim Synchronisieren erfassen",
+        "trackedAccounts": "Gemeldete Antigravity-Konten",
+        "trackedHint": "Nur ausgewählte Konten werden gemeldet. Andere Antigravity-Konten auf diesem Computer werden niemals einbezogen.",
+        "currentLive": "aktuell angemeldet",
+        "alerts": "Popup-Benachrichtigungsregeln",
+        "alertsEnabled": "Popup-Benachrichtigungen aktivieren",
+        "dailyCost": "Tägliches Kostenlimit (USD)",
+        "weeklyCost": "Wöchentliches Kostenlimit (USD)",
+        "dailyTokens": "Tägliches Tokenlimit",
+        "sharePct": "Limit für Familienkostenanteil (%)",
+        "lowQuota": "Warnen, wenn Restquote ≤ (%)",
+        "cooldown": "Abklingzeit (Minuten)"
+      },
+      "messages": {
+        "saved": "Familienkonfiguration gespeichert",
+        "synced": "{{slices}} Nutzungsscheiben von {{accounts}} Konten gemeldet",
+        "testSent": "Testbenachrichtigung gesendet"
+      },
+      "alert": {
+        "title": "Familien-Nutzungswarnung",
+        "subtitle": "{{account}} · {{time}}",
+        "personalThreshold": "Persönlicher Schwellenwert",
+        "lowQuota": "Niedrige Restquote",
+        "currentVsThreshold": "Aktuell {{current}} · Schwelle {{threshold}}",
+        "viewFamily": "Familien-Nutzung anzeigen",
+        "acknowledge": "Verstanden"
+      },
+      "tiers": {
+        "geminiFiveHour": "Gemini 5 Stunden",
+        "geminiWeekly": "Gemini wöchentlich",
+        "geminiArgonWeekly": "Gemini Argon wöchentlich",
+        "thirdPartyFiveHour": "Claude/GPT 5 Stunden",
+        "thirdPartyWeekly": "Claude/GPT wöchentlich"
+      }
     }
   },
   "usageScript": {

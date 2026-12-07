@@ -3410,6 +3410,47 @@ fn test_get_provider_stats_labels_opencode_session_provider() -> Result<(), AppE
 }
 
 #[test]
+fn test_get_provider_stats_labels_agy_account_provider() -> Result<(), AppError> {
+    let db = Database::memory()?;
+
+    {
+        let conn = lock_conn!(db.conn);
+        insert_usage_log(
+            &conn,
+            "agy-account-alice",
+            "agy",
+            "_agy_account:alice@gmail.com",
+            "gemini-4-argon",
+            "agy_session",
+            1000,
+            100,
+            50,
+            0,
+            0,
+            200,
+            "0.01",
+        )?;
+    }
+
+    let stats = db.get_provider_stats(None, None, Some("agy"), None, None)?;
+    assert_eq!(stats.len(), 1);
+    assert_eq!(stats[0].provider_id, "_agy_account:alice@gmail.com");
+    assert_eq!(stats[0].provider_name, "Antigravity (alice@gmail.com)");
+
+    let filtered = db.get_provider_stats(
+        None,
+        None,
+        Some("agy"),
+        Some("Antigravity (alice@gmail.com)"),
+        None,
+    )?;
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].request_count, 1);
+
+    Ok(())
+}
+
+#[test]
 fn test_get_provider_stats_excludes_partial_rollup_boundary_days() -> Result<(), AppError> {
     let db = Database::memory()?;
     let start = local_ts(2024, 2, 1, 12, 0, 0);

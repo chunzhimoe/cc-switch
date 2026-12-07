@@ -2598,6 +2598,9 @@
       "label": "{{app}} · DeepSeek アカウント（OAuth）",
       "hint": "セッションログから読み取った、DeepSeek アカウントのログインを使ったリクエストです。Web と Desktop はこのログインを共有するため、使用量はまとめて集計されます"
     },
+    "agyAccountProvider": {
+      "hint": "この Google アカウントのログインに紐づくリクエストをセッションログから読み取りました"
+    },
     "stream": "ストリーム",
     "nonStream": "非ストリーム",
     "source": "ソース",
@@ -2964,6 +2967,116 @@
       "title": "使用量の設定",
       "pricingSummary": "モデルごとに 100 万トークンあたりの料金を設定します。models.dev から同期することもできます",
       "managePricing": "料金を管理…"
+    },
+    "agyFamily": {
+      "open": "ファミリー使用量",
+      "title": "Google AI Ultra ファミリー",
+      "description": "選択した Antigravity アカウントの集計使用量を共有サーバーに報告し、家族メンバーのクォータ消費を比較します。",
+      "account": "Antigravity アカウント",
+      "range": "期間",
+      "tabs": {
+        "overview": "概要",
+        "settings": "設定"
+      },
+      "ranges": {
+        "today": "今日",
+        "7d": "過去 7 日",
+        "30d": "過去 30 日",
+        "all": "すべて"
+      },
+      "actions": {
+        "syncNow": "今すぐサンプリングして報告",
+        "openWeb": "Web ダッシュボードを開く",
+        "save": "設定を保存",
+        "testConnection": "接続をテスト",
+        "testAlert": "ポップアップをテスト",
+        "addAccount": "追加"
+      },
+      "empty": {
+        "title": "ファミリー報告は未設定です",
+        "description": "報告する Antigravity アカウントを選び、共有サーバーを入力してください。選択していないアカウントが混ざることはありません。",
+        "goSettings": "設定へ移動",
+        "summary": "ファミリー集計はまだ読み込まれていません。"
+      },
+      "quota": {
+        "title": "最新の残りクォータ",
+        "remaining": "残り {{pct}}%",
+        "resets": "リセット: {{time}}",
+        "noReset": "リセット時刻は不明です",
+        "empty": "まだクォータスナップショットが報告されていません。"
+      },
+      "my": {
+        "cost": "自分の費用",
+        "tokens": "自分のトークン",
+        "share": "ファミリー内シェア",
+        "quota": "5時間 / 週次クォータ"
+      },
+      "members": {
+        "title": "ファミリーメンバー",
+        "member": "メンバー",
+        "cost": "費用",
+        "share": "シェア",
+        "tokens": "トークン",
+        "sessions": "セッション数",
+        "quota": "5時間 / 週次",
+        "me": "（自分）"
+      },
+      "sessions": {
+        "title": "最近のセッション",
+        "scope": "セッション範囲",
+        "mine": "自分のみ",
+        "all": "全メンバー",
+        "session": "セッション",
+        "member": "メンバー",
+        "model": "モデル",
+        "tokens": "トークン",
+        "cost": "費用",
+        "quota": "5時間 / 週次",
+        "active": "最終アクティブ",
+        "empty": "この期間のセッションはありません。"
+      },
+      "config": {
+        "connection": "接続と識別情報",
+        "enabled": "ファミリー報告を有効化",
+        "serverUrl": "サーバー URL",
+        "apiKey": "共有 API キー",
+        "memberName": "自分のメンバー名",
+        "memberId": "自分のメンバー ID",
+        "reportInterval": "報告間隔（秒）",
+        "sampleQuota": "同期時に /usage を自動サンプリング",
+        "trackedAccounts": "報告する Antigravity アカウント",
+        "trackedHint": "チェックしたアカウントだけが報告されます。このコンピューター上の他の Antigravity アカウントが混ざることはありません。",
+        "currentLive": "現在ログイン中",
+        "alerts": "ポップアップ通知ルール",
+        "alertsEnabled": "ポップアップ通知を有効化",
+        "dailyCost": "1日の費用上限（USD）",
+        "weeklyCost": "週間費用上限（USD）",
+        "dailyTokens": "1日のトークン上限",
+        "sharePct": "ファミリー費用シェア上限（%）",
+        "lowQuota": "いずれかの残りクォータが ≤（%）で通知",
+        "cooldown": "クールダウン（分）"
+      },
+      "messages": {
+        "saved": "ファミリー設定を保存しました",
+        "synced": "{{accounts}} 件のアカウントから {{slices}} 件の使用量を報告しました",
+        "testSent": "テスト通知を送信しました"
+      },
+      "alert": {
+        "title": "ファミリー使用量アラート",
+        "subtitle": "{{account}} · {{time}}",
+        "personalThreshold": "個人しきい値",
+        "lowQuota": "残りクォータ低下",
+        "currentVsThreshold": "現在 {{current}} · しきい値 {{threshold}}",
+        "viewFamily": "ファミリー使用量を見る",
+        "acknowledge": "了解"
+      },
+      "tiers": {
+        "geminiFiveHour": "Gemini 5時間",
+        "geminiWeekly": "Gemini 週次",
+        "geminiArgonWeekly": "Gemini Argon 週次",
+        "thirdPartyFiveHour": "Claude/GPT 5時間",
+        "thirdPartyWeekly": "Claude/GPT 週次"
+      }
     }
   },
   "usageScript": {

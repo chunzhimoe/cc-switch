@@ -1,0 +1,887 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { ExternalLink, Loader2, RefreshCw, Users } from "lucide-react";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  defaultAgyFamilyConfig,
+  type AgyFamilyConfig,
+  type AgyFamilyStatus,
+  type FamilySummary,
+} from "@/lib/api/agyFamily";
+import { agyFamilyApi, settingsApi } from "@/lib/api";
+import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import {
+  agyFamilyTierLabel,
+  formatCompactNumber,
+  formatUnixDateTime,
+  formatUsd,
+} from "./agyFamilyFormat";
+import { settingsCardClass, settingsGroupTitleClass } from "./settingsStyles";
+
+type FamilyRange = "today" | "7d" | "30d" | "all";
+type SessionScope = "mine" | "all";
+
+interface AgyFamilySheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+function optionalNumber(raw: string): number | null {
+  if (raw.trim() === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function NumberInput({
+  value,
+  onChange,
+  placeholder,
+  step = "any",
+}: {
+  value: number | null;
+  onChange: (value: number | null) => void;
+  placeholder?: string;
+  step?: string;
+}) {
+  return (
+    <Input
+      type="number"
+      min="0"
+      step={step}
+      value={value ?? ""}
+      placeholder={placeholder}
+      onChange={(event) => onChange(optionalNumber(event.target.value))}
+    />
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-caption font-medium text-fg-2">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function SwitchRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex min-h-8 items-center justify-between gap-4">
+      <span className="text-body font-medium text-fg-1">{label}</span>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
+  const { t, i18n } = useTranslation();
+  const [tab, setTab] = useState<"overview" | "settings">("overview");
+  const [status, setStatus] = useState<AgyFamilyStatus | null>(null);
+  const [draft, setDraft] = useState<AgyFamilyConfig>(defaultAgyFamilyConfig);
+  const [summary, setSummary] = useState<FamilySummary | null>(null);
+  const [range, setRange] = useState<FamilyRange>("7d");
+  const [scope, setScope] = useState<SessionScope>("mine");
+  const [account, setAccount] = useState<string>("");
+  const [manualAccount, setManualAccount] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  const savedConfig = status?.config;
+  const configured = Boolean(
+    savedConfig &&
+      savedConfig.enabled &&
+      savedConfig.serverUrl.trim() &&
+      savedConfig.memberId.trim() &&
+      savedConfig.trackedAccounts.length > 0,
+  );
+  const effectiveAccount =
+    account || savedConfig?.trackedAccounts[0] || summary?.accounts[0] || "all";
+  const myMemberId = savedConfig?.memberId ?? "";
+
+  const loadStatus = useCallback(async () => {
+    setLoading(true);
+    try {
+      const next = await agyFamilyApi.getStatus();
+      setStatus(next);
+      setDraft(next.config);
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadSummary = useCallback(async () => {
+    if (!configured) return;
+    setSummaryLoading(true);
+    try {
+      const next = await agyFamilyApi.fetchSummary(
+        effectiveAccount,
+        range,
+        scope === "all" ? "all" : undefined,
+      );
+      setSummary(next);
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [configured, effectiveAccount, range, scope]);
+
+  useEffect(() => {
+    if (open) void loadStatus();
+  }, [open, loadStatus]);
+
+  useEffect(() => {
+    if (open && tab === "overview") void loadSummary();
+  }, [open, tab, loadSummary]);
+
+  const accountOptions = useMemo(() => {
+    const values = new Set<string>([
+      ...(savedConfig?.trackedAccounts ?? []),
+      ...(summary?.accounts ?? []),
+    ]);
+    if (effectiveAccount !== "all") values.add(effectiveAccount);
+    return Array.from(values).filter(Boolean).sort();
+  }, [savedConfig?.trackedAccounts, effectiveAccount, summary?.accounts]);
+
+  const sessions = useMemo(() => {
+    const all = summary?.sessions ?? [];
+    if (scope === "all") return all;
+    return all.filter((session) => session.memberId === myMemberId);
+  }, [myMemberId, scope, summary?.sessions]);
+
+  const updateDraft = (patch: Partial<AgyFamilyConfig>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+  };
+
+  const saveConfig = async () => {
+    setSaving(true);
+    try {
+      const saved = await agyFamilyApi.saveConfig(draft);
+      setDraft(saved);
+      setStatus((current) =>
+        current ? { ...current, config: saved } : current,
+      );
+      toast.success(t("usage.agyFamily.messages.saved"));
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const testConnection = async () => {
+    setTesting(true);
+    try {
+      const message = await agyFamilyApi.testConnection(
+        draft.serverUrl,
+        draft.apiKey,
+      );
+      toast.success(message);
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const syncNow = async () => {
+    setSyncing(true);
+    try {
+      const report = await agyFamilyApi.syncNow(true);
+      if (report.errors.length > 0) {
+        toast.warning(report.errors.join("\n"));
+      } else {
+        toast.success(
+          t("usage.agyFamily.messages.synced", {
+            accounts: report.accountsReported,
+            slices: report.slicesReported,
+          }),
+        );
+      }
+      await loadStatus();
+      await loadSummary();
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const toggleAccount = (accountKey: string, checked: boolean) => {
+    const next = new Set(draft.trackedAccounts);
+    if (checked) next.add(accountKey);
+    else next.delete(accountKey);
+    updateDraft({ trackedAccounts: Array.from(next).sort() });
+  };
+
+  const addManualAccount = () => {
+    const normalized = manualAccount.trim().toLowerCase();
+    if (!normalized) return;
+    toggleAccount(normalized, true);
+    setManualAccount("");
+  };
+
+  const quota = summary?.latestQuota;
+  const myUsage = summary?.myUsage;
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        width={680}
+        closeLabel={t("common.close")}
+        className="sm:max-w-[680px]"
+      >
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
+            <Users className="h-5 w-5" strokeWidth={1.7} />
+            {t("usage.agyFamily.title")}
+          </SheetTitle>
+          <SheetDescription>
+            {t("usage.agyFamily.description")}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="border-b border-border px-6 py-3">
+          <SegmentedControl
+            size="sm"
+            aria-label={t("usage.agyFamily.title")}
+            value={tab}
+            onValueChange={setTab}
+            items={[
+              { value: "overview", label: t("usage.agyFamily.tabs.overview") },
+              { value: "settings", label: t("usage.agyFamily.tabs.settings") },
+            ]}
+          />
+        </div>
+        <SheetBody className="flex flex-col gap-5 px-6 py-5">
+          {loading ? (
+            <div className="flex justify-end">
+              <Loader2 className="h-4 w-4 motion-safe:animate-spin text-fg-2" />
+            </div>
+          ) : null}
+          {tab === "overview" ? (
+            <>
+              {!configured ? (
+                <section className="flex flex-col items-start gap-3 rounded-panel border border-dashed border-border-strong p-5">
+                  <h3 className="m-0 text-strong font-semibold text-fg-1">
+                    {t("usage.agyFamily.empty.title")}
+                  </h3>
+                  <p className="m-0 text-body text-fg-2">
+                    {t("usage.agyFamily.empty.description")}
+                  </p>
+                  <Button onClick={() => setTab("settings")}>
+                    {t("usage.agyFamily.empty.goSettings")}
+                  </Button>
+                </section>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select value={effectiveAccount} onValueChange={setAccount}>
+                      <SelectTrigger
+                        className="h-8 min-w-[210px]"
+                        aria-label={t("usage.agyFamily.account")}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">
+                          {t("usage.agyFamily.ranges.all")}
+                        </SelectItem>
+                        {accountOptions.map((value) => (
+                          <SelectItem key={value} value={value}>
+                            {value}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <SegmentedControl
+                      size="sm"
+                      aria-label={t("usage.agyFamily.range")}
+                      value={range}
+                      onValueChange={setRange}
+                      items={[
+                        {
+                          value: "today",
+                          label: t("usage.agyFamily.ranges.today"),
+                        },
+                        { value: "7d", label: t("usage.agyFamily.ranges.7d") },
+                        {
+                          value: "30d",
+                          label: t("usage.agyFamily.ranges.30d"),
+                        },
+                        {
+                          value: "all",
+                          label: t("usage.agyFamily.ranges.all"),
+                        },
+                      ]}
+                    />
+                    <Button
+                      variant="secondary"
+                      className="h-8"
+                      disabled={syncing}
+                      onClick={() => void syncNow()}
+                    >
+                      {syncing ? (
+                        <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      {t("usage.agyFamily.actions.syncNow")}
+                    </Button>
+                    <Button
+                      variant="quiet"
+                      className="h-8"
+                      onClick={() =>
+                        void settingsApi.openExternal(
+                          savedConfig?.serverUrl ?? "",
+                        )
+                      }
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      {t("usage.agyFamily.actions.openWeb")}
+                    </Button>
+                  </div>
+
+                  {summaryLoading && !summary ? (
+                    <div className="flex justify-center py-10">
+                      <Loader2 className="h-5 w-5 motion-safe:animate-spin text-fg-2" />
+                    </div>
+                  ) : summary ? (
+                    <>
+                      <section className="flex flex-col gap-2">
+                        <h3 className={settingsGroupTitleClass}>
+                          {t("usage.agyFamily.quota.title")}
+                        </h3>
+                        {quota && quota.tiers.length > 0 ? (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {quota.tiers.map((tier) => (
+                              <div
+                                key={tier.name}
+                                className="rounded-panel border border-border p-3"
+                              >
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="text-body font-medium text-fg-1">
+                                    {agyFamilyTierLabel(t, tier.name)}
+                                  </span>
+                                  <span className="text-caption tabular-nums text-fg-2">
+                                    {t("usage.agyFamily.quota.remaining", {
+                                      pct: tier.remainingPct.toFixed(1),
+                                    })}
+                                  </span>
+                                </div>
+                                <div className="mt-2 h-2 overflow-hidden rounded-full bg-subtle">
+                                  <div
+                                    className={cn(
+                                      "h-full rounded-full",
+                                      tier.remainingPct <= 10
+                                        ? "bg-destructive"
+                                        : tier.remainingPct <= 25
+                                          ? "bg-warning"
+                                          : "bg-action",
+                                    )}
+                                    style={{ width: `${tier.remainingPct}%` }}
+                                  />
+                                </div>
+                                <div className="mt-2 text-caption text-fg-2">
+                                  {tier.resetsAt
+                                    ? t("usage.agyFamily.quota.resets", {
+                                        time: new Date(
+                                          tier.resetsAt,
+                                        ).toLocaleString(),
+                                      })
+                                    : t("usage.agyFamily.quota.noReset")}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="m-0 text-body text-fg-2">
+                            {t("usage.agyFamily.quota.empty")}
+                          </p>
+                        )}
+                      </section>
+
+                      <section className="grid gap-3 sm:grid-cols-4">
+                        {[
+                          [
+                            t("usage.agyFamily.my.cost"),
+                            formatUsd(myUsage?.totalCostUsd ?? 0),
+                          ],
+                          [
+                            t("usage.agyFamily.my.tokens"),
+                            formatCompactNumber(
+                              myUsage?.totalTokens ?? 0,
+                              i18n.language,
+                            ),
+                          ],
+                          [
+                            t("usage.agyFamily.my.share"),
+                            `${(myUsage?.costSharePct ?? 0).toFixed(1)}%`,
+                          ],
+                          [
+                            t("usage.agyFamily.my.quota"),
+                            `${(myUsage?.quotaDelta5hPct ?? 0).toFixed(1)}% / ${(myUsage?.quotaDeltaWeeklyPct ?? 0).toFixed(1)}%`,
+                          ],
+                        ].map(([label, value]) => (
+                          <div
+                            key={label}
+                            className="rounded-panel border border-border p-3"
+                          >
+                            <div className="text-caption text-fg-2">
+                              {label}
+                            </div>
+                            <div className="mt-1 text-title font-semibold tabular-nums text-fg-1">
+                              {value}
+                            </div>
+                          </div>
+                        ))}
+                      </section>
+
+                      <section className="flex flex-col gap-2">
+                        <h3 className={settingsGroupTitleClass}>
+                          {t("usage.agyFamily.members.title")}
+                        </h3>
+                        <div className="overflow-x-auto rounded-panel border border-border">
+                          <table className="w-full text-body">
+                            <thead className="bg-subtle text-caption text-fg-2">
+                              <tr>
+                                <th className="px-3 py-2 text-start font-medium">
+                                  {t("usage.agyFamily.members.member")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.members.cost")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.members.share")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.members.tokens")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.members.sessions")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.members.quota")}
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {summary.members.map((member) => (
+                                <tr
+                                  key={member.memberId}
+                                  className="border-t border-border"
+                                >
+                                  <td className="px-3 py-2 font-medium text-fg-1">
+                                    {member.memberName}
+                                    {member.memberId === draft.memberId ? (
+                                      <span className="ms-1 text-caption text-fg-2">
+                                        {t("usage.agyFamily.members.me")}
+                                      </span>
+                                    ) : null}
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    {formatUsd(member.totalCostUsd)}
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    {member.costSharePct.toFixed(1)}%
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    {formatCompactNumber(
+                                      member.totalTokens,
+                                      i18n.language,
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    {member.sessionCount}
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    {member.quotaDelta5hPct.toFixed(1)}% /{" "}
+                                    {member.quotaDeltaWeeklyPct.toFixed(1)}%
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </section>
+
+                      <section className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <h3 className={settingsGroupTitleClass}>
+                            {t("usage.agyFamily.sessions.title")}
+                          </h3>
+                          <SegmentedControl
+                            size="sm"
+                            aria-label={t("usage.agyFamily.sessions.scope")}
+                            value={scope}
+                            onValueChange={setScope}
+                            items={[
+                              {
+                                value: "mine",
+                                label: t("usage.agyFamily.sessions.mine"),
+                              },
+                              {
+                                value: "all",
+                                label: t("usage.agyFamily.sessions.all"),
+                              },
+                            ]}
+                          />
+                        </div>
+                        <div className="overflow-x-auto rounded-panel border border-border">
+                          <table className="w-full text-body">
+                            <thead className="bg-subtle text-caption text-fg-2">
+                              <tr>
+                                <th className="px-3 py-2 text-start font-medium">
+                                  {t("usage.agyFamily.sessions.session")}
+                                </th>
+                                <th className="px-3 py-2 text-start font-medium">
+                                  {t("usage.agyFamily.sessions.member")}
+                                </th>
+                                <th className="px-3 py-2 text-start font-medium">
+                                  {t("usage.agyFamily.sessions.model")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.sessions.tokens")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.sessions.cost")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.sessions.quota")}
+                                </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.sessions.active")}
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {sessions.slice(0, 20).map((session) => (
+                                <tr
+                                  key={`${session.memberId}:${session.sessionId}`}
+                                  className="border-t border-border"
+                                >
+                                  <td className="max-w-[110px] truncate px-3 py-2 font-mono text-caption text-fg-1">
+                                    {session.sessionId.slice(0, 10)}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    {session.memberName}
+                                  </td>
+                                  <td className="max-w-[130px] truncate px-3 py-2">
+                                    {session.model}
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    {formatCompactNumber(
+                                      session.totalTokens,
+                                      i18n.language,
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    {formatUsd(session.totalCostUsd)}
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    {session.quotaDelta5hPct.toFixed(1)}% /{" "}
+                                    {session.quotaDeltaWeeklyPct.toFixed(1)}%
+                                  </td>
+                                  <td className="px-3 py-2 text-end text-caption text-fg-2">
+                                    {formatUnixDateTime(session.lastSeenAt)}
+                                  </td>
+                                </tr>
+                              ))}
+                              {sessions.length === 0 ? (
+                                <tr className="border-t border-border">
+                                  <td
+                                    colSpan={7}
+                                    className="px-3 py-6 text-center text-fg-2"
+                                  >
+                                    {t("usage.agyFamily.sessions.empty")}
+                                  </td>
+                                </tr>
+                              ) : null}
+                            </tbody>
+                          </table>
+                        </div>
+                      </section>
+                    </>
+                  ) : (
+                    <p className="m-0 text-body text-fg-2">
+                      {t("usage.agyFamily.empty.summary")}
+                    </p>
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <section className="flex flex-col gap-2">
+                <h3 className={settingsGroupTitleClass}>
+                  {t("usage.agyFamily.config.connection")}
+                </h3>
+                <div className={settingsCardClass}>
+                  <SwitchRow
+                    label={t("usage.agyFamily.config.enabled")}
+                    checked={draft.enabled}
+                    onChange={(enabled) => updateDraft({ enabled })}
+                  />
+                  <Field label={t("usage.agyFamily.config.serverUrl")}>
+                    <Input
+                      value={draft.serverUrl}
+                      placeholder="https://agy-family-usage.example.workers.dev"
+                      onChange={(event) =>
+                        updateDraft({ serverUrl: event.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label={t("usage.agyFamily.config.apiKey")}>
+                    <Input
+                      type="password"
+                      value={draft.apiKey}
+                      onChange={(event) =>
+                        updateDraft({ apiKey: event.target.value })
+                      }
+                    />
+                  </Field>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label={t("usage.agyFamily.config.memberName")}>
+                      <Input
+                        value={draft.memberName}
+                        onChange={(event) =>
+                          updateDraft({ memberName: event.target.value })
+                        }
+                      />
+                    </Field>
+                    <Field label={t("usage.agyFamily.config.memberId")}>
+                      <Input
+                        value={draft.memberId}
+                        onChange={(event) =>
+                          updateDraft({ memberId: event.target.value })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label={t("usage.agyFamily.config.reportInterval")}>
+                      <Input
+                        type="number"
+                        min={60}
+                        max={3600}
+                        value={draft.reportIntervalSecs}
+                        onChange={(event) =>
+                          updateDraft({
+                            reportIntervalSecs:
+                              Number(event.target.value) || 300,
+                          })
+                        }
+                      />
+                    </Field>
+                    <SwitchRow
+                      label={t("usage.agyFamily.config.sampleQuota")}
+                      checked={draft.sampleQuotaOnSync}
+                      onChange={(sampleQuotaOnSync) =>
+                        updateDraft({ sampleQuotaOnSync })
+                      }
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="flex flex-col gap-2">
+                <h3 className={settingsGroupTitleClass}>
+                  {t("usage.agyFamily.config.trackedAccounts")}
+                </h3>
+                <div className={settingsCardClass}>
+                  <p className="m-0 text-caption text-fg-2">
+                    {t("usage.agyFamily.config.trackedHint")}
+                  </p>
+                  {Array.from(
+                    new Set([
+                      ...(status?.knownLocalAccounts ?? []),
+                      ...draft.trackedAccounts,
+                    ]),
+                  )
+                    .sort()
+                    .map((accountKey) => (
+                      <label
+                        key={accountKey}
+                        className="flex items-center gap-2 text-body text-fg-1"
+                      >
+                        <Checkbox
+                          checked={draft.trackedAccounts.includes(accountKey)}
+                          onCheckedChange={(checked) =>
+                            toggleAccount(accountKey, checked)
+                          }
+                        />
+                        <span className="truncate">{accountKey}</span>
+                        {status?.currentLiveAccount === accountKey ? (
+                          <span className="text-caption text-success-text">
+                            {t("usage.agyFamily.config.currentLive")}
+                          </span>
+                        ) : null}
+                      </label>
+                    ))}
+                  <div className="flex gap-2">
+                    <Input
+                      value={manualAccount}
+                      placeholder="name@gmail.com"
+                      onChange={(event) => setManualAccount(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") addManualAccount();
+                      }}
+                    />
+                    <Button variant="secondary" onClick={addManualAccount}>
+                      {t("usage.agyFamily.actions.addAccount")}
+                    </Button>
+                  </div>
+                </div>
+              </section>
+
+              <section className="flex flex-col gap-2">
+                <h3 className={settingsGroupTitleClass}>
+                  {t("usage.agyFamily.config.alerts")}
+                </h3>
+                <div className={settingsCardClass}>
+                  <SwitchRow
+                    label={t("usage.agyFamily.config.alertsEnabled")}
+                    checked={draft.alertsEnabled}
+                    onChange={(alertsEnabled) => updateDraft({ alertsEnabled })}
+                  />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label={t("usage.agyFamily.config.dailyCost")}>
+                      <NumberInput
+                        value={draft.dailyCostLimitUsd}
+                        onChange={(dailyCostLimitUsd) =>
+                          updateDraft({ dailyCostLimitUsd })
+                        }
+                      />
+                    </Field>
+                    <Field label={t("usage.agyFamily.config.weeklyCost")}>
+                      <NumberInput
+                        value={draft.weeklyCostLimitUsd}
+                        onChange={(weeklyCostLimitUsd) =>
+                          updateDraft({ weeklyCostLimitUsd })
+                        }
+                      />
+                    </Field>
+                    <Field label={t("usage.agyFamily.config.dailyTokens")}>
+                      <NumberInput
+                        step="1"
+                        value={draft.dailyTokenLimit}
+                        onChange={(dailyTokenLimit) =>
+                          updateDraft({ dailyTokenLimit })
+                        }
+                      />
+                    </Field>
+                    <Field label={t("usage.agyFamily.config.sharePct")}>
+                      <NumberInput
+                        value={draft.sharePctLimit}
+                        onChange={(sharePctLimit) =>
+                          updateDraft({ sharePctLimit })
+                        }
+                      />
+                    </Field>
+                    <Field label={t("usage.agyFamily.config.lowQuota")}>
+                      <NumberInput
+                        value={draft.lowQuotaRemainingPct}
+                        onChange={(lowQuotaRemainingPct) =>
+                          updateDraft({ lowQuotaRemainingPct })
+                        }
+                      />
+                    </Field>
+                    <Field label={t("usage.agyFamily.config.cooldown")}>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={1440}
+                        value={draft.alertCooldownMins}
+                        onChange={(event) =>
+                          updateDraft({
+                            alertCooldownMins: Number(event.target.value) || 30,
+                          })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    className="self-start"
+                    onClick={() => {
+                      void agyFamilyApi
+                        .emitTestAlert()
+                        .then(() =>
+                          toast.success(t("usage.agyFamily.messages.testSent")),
+                        )
+                        .catch((error) => toast.error(String(error)));
+                    }}
+                  >
+                    {t("usage.agyFamily.actions.testAlert")}
+                  </Button>
+                </div>
+              </section>
+
+              <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-2 bg-surface px-1 py-2">
+                {status?.lastReportError ? (
+                  <span className="me-auto max-w-[320px] truncate text-caption text-warning-text">
+                    {status.lastReportError}
+                  </span>
+                ) : null}
+                <Button
+                  variant="secondary"
+                  disabled={testing}
+                  onClick={() => void testConnection()}
+                >
+                  {testing ? (
+                    <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+                  ) : null}
+                  {t("usage.agyFamily.actions.testConnection")}
+                </Button>
+                <Button disabled={saving} onClick={() => void saveConfig()}>
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+                  ) : null}
+                  {t("usage.agyFamily.actions.save")}
+                </Button>
+              </div>
+            </>
+          )}
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
+  );
+}

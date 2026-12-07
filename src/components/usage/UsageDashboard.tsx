@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ListTree,
   Settings2,
+  Users,
 } from "lucide-react";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { AppGlyph, APP_DISPLAY_NAME } from "@/components/shell/AppGlyph";
@@ -64,6 +65,7 @@ import { ModelStatsTable } from "./ModelStatsTable";
 import { PricingConfigPanel } from "./PricingConfigPanel";
 import { RequestDetailPanel } from "./RequestDetailPanel";
 import { UsageSettingsSheet } from "./UsageSettingsSheet";
+import { AgyFamilySheet } from "./AgyFamilySheet";
 import { RequestLogColumnsMenu } from "./RequestLogColumnsMenu";
 import { resolveRequestLogColumns } from "./requestLogColumns";
 import type { UsageDisplaySettings } from "@/types";
@@ -312,7 +314,18 @@ export function UsageDashboard({
   );
   const [detailRequestId, setDetailRequestId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [familyOpen, setFamilyOpen] = useState(false);
   const [showRebuildConfirm, setShowRebuildConfirm] = useState(false);
+
+  useEffect(() => {
+    const openFamilySheet = () => setFamilyOpen(true);
+    window.addEventListener("cc-switch:open-agy-family-sheet", openFamilySheet);
+    return () =>
+      window.removeEventListener(
+        "cc-switch:open-agy-family-sheet",
+        openFamilySheet,
+      );
+  }, []);
   const [rebuildingCodex, setRebuildingCodex] = useState(false);
   const [syncingSession, setSyncingSession] = useState(false);
   const [lastManualSyncAt, setLastManualSyncAt] = useState(
@@ -542,6 +555,17 @@ export function UsageDashboard({
             )}
           />
           {syncButtonLabel}
+        </button>
+      </HoverTip>
+      <HoverTip content={t("usage.agyFamily.open")}>
+        <button
+          type="button"
+          aria-label={t("usage.agyFamily.open")}
+          aria-haspopup="dialog"
+          className="inline-flex w-8 items-center justify-center border-s border-border text-fg-2 transition-colors hover:bg-subtle hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onClick={() => setFamilyOpen(true)}
+        >
+          <Users aria-hidden="true" className="h-3.5 w-3.5" />
         </button>
       </HoverTip>
       <HoverTip content={t("usage.settings.title")}>
@@ -996,6 +1020,7 @@ export function UsageDashboard({
         requestId={detailRequestId}
         onClose={() => setDetailRequestId(null)}
       />
+      <AgyFamilySheet open={familyOpen} onOpenChange={setFamilyOpen} />
       <UsageSettingsSheet
         open={settingsOpen}
         onOpenChange={setSettingsOpen}

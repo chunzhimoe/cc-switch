@@ -2598,6 +2598,9 @@
       "label": "{{app}} · DeepSeek account (OAuth)",
       "hint": "Read from session logs for requests made with the DeepSeek account sign-in; Web and Desktop share this sign-in, so their usage is combined"
     },
+    "agyAccountProvider": {
+      "hint": "Read from session logs for requests attributed to this Google account sign-in"
+    },
     "stream": "Stream",
     "nonStream": "Non-stream",
     "source": "Source",
@@ -2964,6 +2967,116 @@
       "title": "Usage settings",
       "pricingSummary": "Set per-model prices per million tokens, or sync them from models.dev",
       "managePricing": "Manage pricing…"
+    },
+    "agyFamily": {
+      "open": "Family group usage",
+      "title": "Google AI Ultra family group",
+      "description": "Report aggregate Antigravity usage for selected accounts and compare quota use across the family.",
+      "account": "Antigravity account",
+      "range": "Time range",
+      "tabs": {
+        "overview": "Overview",
+        "settings": "Settings"
+      },
+      "ranges": {
+        "today": "Today",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days",
+        "all": "All"
+      },
+      "actions": {
+        "syncNow": "Sample and report now",
+        "openWeb": "Open web dashboard",
+        "save": "Save configuration",
+        "testConnection": "Test connection",
+        "testAlert": "Test popup alert",
+        "addAccount": "Add"
+      },
+      "empty": {
+        "title": "Family reporting is not configured",
+        "description": "Choose the Antigravity accounts to report, then enter the shared family server. Untracked accounts are never included.",
+        "goSettings": "Go to settings",
+        "summary": "No family summary has been loaded yet."
+      },
+      "quota": {
+        "title": "Latest remaining quota",
+        "remaining": "{{pct}}% remaining",
+        "resets": "Resets at {{time}}",
+        "noReset": "Reset time unknown",
+        "empty": "No quota snapshot has been reported yet."
+      },
+      "my": {
+        "cost": "My cost",
+        "tokens": "My tokens",
+        "share": "Family share",
+        "quota": "5h / weekly quota"
+      },
+      "members": {
+        "title": "Family members",
+        "member": "Member",
+        "cost": "Cost",
+        "share": "Share",
+        "tokens": "Tokens",
+        "sessions": "Sessions",
+        "quota": "5h / weekly",
+        "me": "(me)"
+      },
+      "sessions": {
+        "title": "Recent sessions",
+        "scope": "Session scope",
+        "mine": "Mine",
+        "all": "All members",
+        "session": "Session",
+        "member": "Member",
+        "model": "Model",
+        "tokens": "Tokens",
+        "cost": "Cost",
+        "quota": "5h / weekly",
+        "active": "Last active",
+        "empty": "No sessions in this range."
+      },
+      "config": {
+        "connection": "Connection and identity",
+        "enabled": "Enable family reporting",
+        "serverUrl": "Server URL",
+        "apiKey": "Shared API key",
+        "memberName": "My member name",
+        "memberId": "My member ID",
+        "reportInterval": "Report interval (seconds)",
+        "sampleQuota": "Sample /usage when syncing",
+        "trackedAccounts": "Tracked Antigravity accounts",
+        "trackedHint": "Only checked accounts are reported. Other Antigravity accounts on this computer are never mixed in.",
+        "currentLive": "currently signed in",
+        "alerts": "Popup alert rules",
+        "alertsEnabled": "Enable popup alerts",
+        "dailyCost": "Daily cost limit (USD)",
+        "weeklyCost": "Weekly cost limit (USD)",
+        "dailyTokens": "Daily token limit",
+        "sharePct": "Family cost share limit (%)",
+        "lowQuota": "Warn when any remaining quota ≤ (%)",
+        "cooldown": "Cooldown (minutes)"
+      },
+      "messages": {
+        "saved": "Family configuration saved",
+        "synced": "Reported {{slices}} slices from {{accounts}} accounts",
+        "testSent": "Test alert sent"
+      },
+      "alert": {
+        "title": "Family usage alert",
+        "subtitle": "{{account}} · {{time}}",
+        "personalThreshold": "Personal threshold",
+        "lowQuota": "Low remaining quota",
+        "currentVsThreshold": "Current {{current}} · threshold {{threshold}}",
+        "viewFamily": "View family usage",
+        "acknowledge": "Got it"
+      },
+      "tiers": {
+        "geminiFiveHour": "Gemini 5-hour",
+        "geminiWeekly": "Gemini weekly",
+        "geminiArgonWeekly": "Gemini Argon weekly",
+        "thirdPartyFiveHour": "Claude/GPT 5-hour",
+        "thirdPartyWeekly": "Claude/GPT weekly"
+      }
     }
   },
   "usageScript": {

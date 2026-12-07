@@ -803,6 +803,7 @@ pub async fn auth_set_default_account(
     app: tauri::AppHandle,
     auth_provider: String,
     account_id: String,
+    app_state: State<'_, AppState>,
     copilot_state: State<'_, CopilotAuthState>,
     codex_state: State<'_, CodexOAuthState>,
     xai_state: State<'_, XaiOAuthState>,
@@ -834,12 +835,27 @@ pub async fn auth_set_default_account(
                 .await
                 .map_err(|e| e.to_string())
         }
-        // 切 agy 的全局登录（写钥匙串）
-        AUTH_PROVIDER_AGY_OAUTH => agy_state
-            .0
-            .switch_to(&account_id)
-            .await
-            .map_err(|e| e.to_string()),
+        // 切 agy 的全局登录（写钥匙串）。先把切出账号最近的会话落库，避免换钥匙串后归错账号。
+        AUTH_PROVIDER_AGY_OAUTH => {
+            let db = app_state.db.clone();
+            let sync_guard = crate::services::session_usage::session_sync_mutex()
+                .lock()
+                .await;
+            let _ = tokio::task::spawn_blocking(move || {
+                if let Ok(cursors) = crate::services::session_usage::load_sync_cursors(&db) {
+                    let _ = crate::services::session_usage_agy::sync_agy_usage_with_cursors(
+                        &db, &cursors,
+                    );
+                }
+            })
+            .await;
+            drop(sync_guard);
+            agy_state
+                .0
+                .switch_to(&account_id)
+                .await
+                .map_err(|e| e.to_string())
+        }
         // 还原这个账号的那组凭据文件（要求 WorkBuddy 已退出）
         AUTH_PROVIDER_WORKBUDDY_ACCOUNT => {
             run_workbuddy(&workbuddy_state.0, move |manager| {
