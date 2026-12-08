@@ -1,0 +1,26 @@
+{
+  "version": "4.0.50",
+  "items": [
+    {
+      "type": "new",
+      "zh": "Antigravity 用量按 Google 账号分开统计，多号不再混在一起",
+      "zh-TW": "Antigravity 用量按 Google 帳號分開統計，多號不再混在一起",
+      "en": "Antigravity usage is now tracked separately by Google account",
+      "ja": "Antigravity の使用量を Google アカウント別に集計"
+    },
+    {
+      "type": "new",
+      "zh": "支持家庭组 Antigravity 用量与本次会话额度 % 上报及面板查看",
+      "zh-TW": "支援家庭組 Antigravity 用量與本次會話額度 % 上報及面板查看",
+      "en": "Family-group Antigravity usage and per-session quota reporting with a dashboard",
+      "ja": "家庭グループの Antigravity 使用量とセッション枠 % の報告・表示に対応"
+    },
+    {
+      "type": "new",
+      "zh": "支持个人用量超阈值与账号剩余额度偏低时弹窗提醒",
+      "zh-TW": "支援個人用量超閾值與帳號剩餘額度偏低時彈窗提醒",
+      "en": "Popup alerts for personal usage limits and low remaining account quota",
+      "ja": "個人使用量の閾値超過や残り枠低下をポップアップ通知"
+    }
+  ]
+}
