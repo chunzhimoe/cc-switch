@@ -1376,7 +1376,7 @@ mod tests {
     }
 
     #[test]
-    fn collect_slices_only_returns_requested_tracked_account() {
+    fn collect_slices_only_returns_requested_tracked_account() -> Result<(), AppError> {
         let db = Database::memory().unwrap();
         let now = now_secs();
         let date = utc_date_secs(now);
@@ -1413,6 +1413,7 @@ mod tests {
         assert_eq!(slices[0].input_tokens, 100);
         assert!((slices[0].quota_delta_5h_pct - 1.5).abs() < 0.0001);
         assert!((slices[0].quota_delta_weekly_pct - 2.5).abs() < 0.0001);
+        Ok(())
     }
 
     fn summary_with_mine(cost: f64, tokens: u64, share: f64, family_cost: f64) -> FamilySummary {

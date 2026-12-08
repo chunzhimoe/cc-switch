@@ -86,7 +86,7 @@ fn sync_agy_usage_from_files_with_provider(
         return Ok(result);
     }
     let key_profiles_root = crate::config::get_app_config_dir().join("agy");
-    let mut official_provider = None;
+    let mut official_provider: Option<String> = None;
     for (session_id, path) in files {
         result.files_scanned += 1;
         let cursor_key = format!("agy:{}", path.to_string_lossy());
