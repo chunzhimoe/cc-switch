@@ -14,6 +14,7 @@ export interface AgyFamilyConfig {
   weeklyCostLimitUsd: number | null;
   dailyTokenLimit: number | null;
   sharePctLimit: number | null;
+  weeklyQuotaPctLimit: number | null;
   lowQuotaRemainingPct: number | null;
   alertCooldownMins: number;
 }
@@ -39,6 +40,15 @@ export interface FamilyTotals {
   quotaDeltaWeeklyPct: number;
 }
 
+export interface MemberWeeklyQuotaTier {
+  tierName: string;
+  accountUsedPct: number;
+  memberUsedPct: number;
+  memberSharePct: number;
+  resetsAt: string | null;
+  windowStart: number | null;
+}
+
 export interface FamilyMember extends FamilyTotals {
   memberId: string;
   memberName: string;
@@ -46,6 +56,8 @@ export interface FamilyMember extends FamilyTotals {
   tokenSharePct: number;
   sessionCount: number;
   lastSeenAt: number;
+  weeklyQuotaTiers: MemberWeeklyQuotaTier[];
+  maxWeeklyQuotaUsedPct: number;
 }
 
 export interface FamilySession {
@@ -80,7 +92,9 @@ export interface FamilySummary {
   familyName: string;
   accountKey: string;
   accounts: string[];
-  range: "today" | "7d" | "30d" | "all" | string;
+  range: "current_week" | "today" | "7d" | "30d" | "all" | string;
+  windowStart: number | null;
+  windowEnd: number | null;
   generatedAt: number;
   familyTotal: FamilyTotals;
   members: FamilyMember[];
@@ -96,6 +110,7 @@ export interface AgyFamilyAlert {
     | "weekly_cost"
     | "daily_tokens"
     | "share_pct"
+    | "weekly_quota_pct"
     | "low_quota"
     | string;
   title: string;
@@ -138,6 +153,7 @@ export const defaultAgyFamilyConfig: AgyFamilyConfig = {
   weeklyCostLimitUsd: null,
   dailyTokenLimit: null,
   sharePctLimit: null,
+  weeklyQuotaPctLimit: 20,
   lowQuotaRemainingPct: 20,
   alertCooldownMins: 30,
 };
@@ -165,6 +181,10 @@ export const agyFamilyApi = {
 
   testConnection(serverUrl: string, apiKey: string): Promise<string> {
     return invoke("test_agy_family_connection", { serverUrl, apiKey });
+  },
+
+  takePendingAlerts(): Promise<AgyFamilyAlertEvent[]> {
+    return invoke("take_pending_agy_family_alerts");
   },
 
   emitTestAlert(): Promise<void> {

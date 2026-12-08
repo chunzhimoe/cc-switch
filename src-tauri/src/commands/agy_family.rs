@@ -2,10 +2,10 @@
 
 use crate::services::agy_family::{
     self, AgyFamilyAlert, AgyFamilyAlertEvent, AgyFamilyConfig, AgyFamilyStatus,
-    AgyFamilySyncReport, FamilySummary, EVENT_AGY_FAMILY_ALERT,
+    AgyFamilySyncReport, FamilySummary,
 };
 use crate::store::AppState;
-use tauri::{Emitter, State};
+use tauri::State;
 
 async fn run_db_query<T, F>(
     state: &State<'_, AppState>,
@@ -83,7 +83,7 @@ pub async fn fetch_agy_family_summary(
     agy_family::fetch_summary(
         &state.db,
         account_key,
-        range.as_deref().unwrap_or("7d"),
+        range.as_deref().unwrap_or("current_week"),
         scope.as_deref(),
     )
     .await
@@ -125,14 +125,19 @@ pub async fn emit_test_agy_family_alert(
         account_key: account_key.clone(),
         tier_name: Some("agy_gemini_five_hour".to_string()),
     };
-    app.emit(
-        EVENT_AGY_FAMILY_ALERT,
+    agy_family::deliver_alert_event(
+        &app,
         AgyFamilyAlertEvent {
             account_key,
             member_name: config.member_name,
             triggered_at: now,
             alerts: vec![alert],
         },
-    )
-    .map_err(|error| error.to_string())
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn take_pending_agy_family_alerts() -> Vec<AgyFamilyAlertEvent> {
+    agy_family::take_pending_alerts()
 }

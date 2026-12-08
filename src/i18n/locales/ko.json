@@ -2962,7 +2962,8 @@
         "today": "오늘",
         "7d": "최근 7일",
         "30d": "최근 30일",
-        "all": "전체"
+        "all": "전체",
+        "currentWeek": "현재 재설정 주기"
       },
       "actions": {
         "syncNow": "지금 샘플링하고 보고",
@@ -2989,7 +2990,8 @@
         "cost": "내 비용",
         "tokens": "내 토큰",
         "share": "가족 점유율",
-        "quota": "5시간 / 주간 쿼터"
+        "quota": "5시간 / 주간 쿼터",
+        "weeklyQuotaUsed": "이번 주 개인 할당량 사용"
       },
       "members": {
         "title": "가족 구성원",
@@ -2999,7 +3001,9 @@
         "tokens": "토큰",
         "sessions": "세션 수",
         "quota": "5시간 / 주간",
-        "me": "(나)"
+        "me": "(나)",
+        "weeklyQuota": "주간 할당량",
+        "capReached": "한도 도달"
       },
       "sessions": {
         "title": "최근 세션",
@@ -3035,7 +3039,9 @@
         "dailyTokens": "일일 토큰 한도",
         "sharePct": "가족 비용 점유율 한도(%)",
         "lowQuota": "남은 쿼터가 ≤(%)일 때 알림",
-        "cooldown": "쿨다운(분)"
+        "cooldown": "쿨다운(분)",
+        "weeklyQuotaPct": "개인 주간 할당량 한도(%)",
+        "weeklyQuotaHint": "Google 주간 재설정을 따르고 공유 계정 사용량을 구성원 간에 비례 배분합니다. 비용 점유율 한도는 선택 사항이며 비워둘 수 있습니다."
       },
       "messages": {
         "saved": "가족 설정이 저장되었습니다",
@@ -3049,7 +3055,8 @@
         "lowQuota": "남은 쿼터 부족",
         "currentVsThreshold": "현재 {{current}} · 임계값 {{threshold}}",
         "viewFamily": "가족 사용량 보기",
-        "acknowledge": "확인"
+        "acknowledge": "확인",
+        "weeklyQuotaCap": "개인 주간 한도 · 사용 중지"
       },
       "tiers": {
         "geminiFiveHour": "Gemini 5시간",
@@ -3057,7 +3064,8 @@
         "geminiArgonWeekly": "Gemini Argon 주간",
         "thirdPartyFiveHour": "Claude/GPT 5시간",
         "thirdPartyWeekly": "Claude/GPT 주간"
-      }
+      },
+      "windowRange": "현재 주간 창: {{start}} ~ {{end}}"
     }
   },
   "usageScript": {

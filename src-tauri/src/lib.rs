@@ -1657,6 +1657,7 @@ pub fn run() {
             commands::fetch_agy_family_summary,
             commands::test_agy_family_connection,
             commands::emit_test_agy_family_alert,
+            commands::take_pending_agy_family_alerts,
             commands::get_claude_desktop_default_routes,
             commands::import_claude_desktop_providers_from_claude,
             commands::ensure_claude_desktop_official_provider,

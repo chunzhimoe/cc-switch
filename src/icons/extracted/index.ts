@@ -56,6 +56,7 @@ import _teamorouter from "./TeamoRouter-icon-dark.png";
 import _xingchenagi from "./xingchenagi.png";
 import _tuzi from "./tuzi.png";
 import _unity2 from "./unity2.png";
+import _windsurf from "./windsurf.svg?url";
 import _xycai from "./xycai-icon.png";
 import _zcode from "./zcode.png";
 import _zetaapi from "./zetaapi-icon.png";
@@ -222,6 +223,7 @@ export const iconUrls: Record<string, string> = {
   xingchenagi: _xingchenagi,
   tuzi: _tuzi,
   unity2: _unity2,
+  windsurf: _windsurf,
   xycai: _xycai,
   zcode: _zcode,
   zetaapi: _zetaapi,

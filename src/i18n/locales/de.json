@@ -2962,7 +2962,8 @@
         "today": "Heute",
         "7d": "Letzte 7 Tage",
         "30d": "Letzte 30 Tage",
-        "all": "Alle"
+        "all": "Alle",
+        "currentWeek": "Aktueller Reset-Zyklus"
       },
       "actions": {
         "syncNow": "Jetzt erfassen und melden",
@@ -2989,7 +2990,8 @@
         "cost": "Meine Kosten",
         "tokens": "Meine Tokens",
         "share": "Familienanteil",
-        "quota": "5h-/Wochenquote"
+        "quota": "5h-/Wochenquote",
+        "weeklyQuotaUsed": "Mein Wochenkontingent"
       },
       "members": {
         "title": "Familienmitglieder",
@@ -2999,7 +3001,9 @@
         "tokens": "Tokens",
         "sessions": "Sitzungen",
         "quota": "5h / Woche",
-        "me": "(ich)"
+        "me": "(ich)",
+        "weeklyQuota": "Wochenkontingent",
+        "capReached": "Limit erreicht"
       },
       "sessions": {
         "title": "Letzte Sitzungen",
@@ -3035,7 +3039,9 @@
         "dailyTokens": "Tägliches Tokenlimit",
         "sharePct": "Limit für Familienkostenanteil (%)",
         "lowQuota": "Warnen, wenn Restquote ≤ (%)",
-        "cooldown": "Abklingzeit (Minuten)"
+        "cooldown": "Abklingzeit (Minuten)",
+        "weeklyQuotaPct": "Persönliches Wochenlimit (%)",
+        "weeklyQuotaHint": "Folgt Googles wöchentlichem Reset und verteilt die Nutzung des gemeinsamen Kontos anteilig auf alle Mitglieder. Die Kostenbeteiligung ist optional und kann leer bleiben."
       },
       "messages": {
         "saved": "Familienkonfiguration gespeichert",
@@ -3049,7 +3055,8 @@
         "lowQuota": "Niedrige Restquote",
         "currentVsThreshold": "Aktuell {{current}} · Schwelle {{threshold}}",
         "viewFamily": "Familien-Nutzung anzeigen",
-        "acknowledge": "Verstanden"
+        "acknowledge": "Verstanden",
+        "weeklyQuotaCap": "Persönliches Wochenlimit · Nutzung stoppen"
       },
       "tiers": {
         "geminiFiveHour": "Gemini 5 Stunden",
@@ -3057,7 +3064,8 @@
         "geminiArgonWeekly": "Gemini Argon wöchentlich",
         "thirdPartyFiveHour": "Claude/GPT 5 Stunden",
         "thirdPartyWeekly": "Claude/GPT wöchentlich"
-      }
+      },
+      "windowRange": "Aktuelles Wochenfenster: {{start}} ~ {{end}}"
     }
   },
   "usageScript": {

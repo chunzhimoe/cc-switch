@@ -11,7 +11,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 const CONFIG_KEY: &str = "agy_family_config_v1";
 const STATE_KEY: &str = "agy_family_quota_state_v1";
@@ -23,6 +23,8 @@ const HTTP_TIMEOUT_SECS: u64 = 15;
 pub const EVENT_AGY_FAMILY_ALERT: &str = "agy-family-alert";
 static REPORT_MUTEX: LazyLock<tokio::sync::Mutex<()>> =
     LazyLock::new(|| tokio::sync::Mutex::new(()));
+static PENDING_ALERTS: LazyLock<std::sync::Mutex<Vec<AgyFamilyAlertEvent>>> =
+    LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
 
 fn now_secs() -> i64 {
     chrono::Utc::now().timestamp()
@@ -71,6 +73,7 @@ pub struct AgyFamilyConfig {
     pub weekly_cost_limit_usd: Option<f64>,
     pub daily_token_limit: Option<u64>,
     pub share_pct_limit: Option<f64>,
+    pub weekly_quota_pct_limit: Option<f64>,
     pub low_quota_remaining_pct: Option<f64>,
     pub alert_cooldown_mins: u64,
 }
@@ -91,6 +94,7 @@ impl Default for AgyFamilyConfig {
             weekly_cost_limit_usd: None,
             daily_token_limit: None,
             share_pct_limit: None,
+            weekly_quota_pct_limit: Some(20.0),
             low_quota_remaining_pct: Some(20.0),
             alert_cooldown_mins: 30,
         }
@@ -118,6 +122,9 @@ impl AgyFamilyConfig {
             .collect();
         self.tracked_accounts.sort();
         self.report_interval_secs = self.report_interval_secs.clamp(60, 86400);
+        self.weekly_quota_pct_limit = self
+            .weekly_quota_pct_limit
+            .map(|limit| limit.clamp(0.0, 100.0));
         self.alert_cooldown_mins = self.alert_cooldown_mins.clamp(1, 1440);
         self
     }
@@ -222,6 +229,17 @@ pub struct FamilyTotals {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+pub struct MemberWeeklyQuotaTier {
+    pub tier_name: String,
+    pub account_used_pct: f64,
+    pub member_used_pct: f64,
+    pub member_share_pct: f64,
+    pub resets_at: Option<String>,
+    pub window_start: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct FamilyMember {
     pub member_id: String,
     pub member_name: String,
@@ -238,6 +256,8 @@ pub struct FamilyMember {
     pub quota_delta_weekly_pct: f64,
     pub session_count: u64,
     pub last_seen_at: i64,
+    pub weekly_quota_tiers: Vec<MemberWeeklyQuotaTier>,
+    pub max_weekly_quota_used_pct: f64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -269,6 +289,8 @@ pub struct FamilyLatestQuota {
 #[serde(rename_all = "camelCase", default)]
 pub struct FamilySummary {
     pub family_name: String,
+    pub window_start: Option<i64>,
+    pub window_end: Option<i64>,
     pub account_key: String,
     pub accounts: Vec<String>,
     pub range: String,
@@ -287,6 +309,7 @@ pub struct FamilyReportResponse {
     pub accepted_slices: u32,
     pub today_summary: FamilySummary,
     pub weekly_summary: FamilySummary,
+    pub current_week_summary: Option<FamilySummary>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -310,6 +333,84 @@ pub struct AgyFamilyAlertEvent {
     pub member_name: String,
     pub triggered_at: i64,
     pub alerts: Vec<AgyFamilyAlert>,
+}
+
+pub(crate) fn take_pending_alerts() -> Vec<AgyFamilyAlertEvent> {
+    PENDING_ALERTS
+        .lock()
+        .map(|mut pending| std::mem::take(&mut *pending))
+        .unwrap_or_default()
+}
+
+pub(crate) fn deliver_alert_event(handle: &tauri::AppHandle, event: AgyFamilyAlertEvent) {
+    if handle.get_webview_window("main").is_none() {
+        if let Ok(mut pending) = PENDING_ALERTS.lock() {
+            pending.push(event.clone());
+            let overflow = pending.len().saturating_sub(10);
+            if overflow > 0 {
+                pending.drain(0..overflow);
+            }
+        }
+    }
+
+    #[cfg(not(test))]
+    let title = format!(
+        "Antigravity 家庭组提醒 · {}",
+        event.member_name.chars().take(40).collect::<String>()
+    );
+    #[cfg(not(test))]
+    let body = event
+        .alerts
+        .iter()
+        .map(|alert| alert.message.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .chars()
+        .take(500)
+        .collect::<String>();
+
+    #[cfg(all(not(test), target_os = "macos"))]
+    {
+        let title = title.clone();
+        let body = body.clone();
+        std::thread::spawn(move || {
+            let _ = std::process::Command::new("/usr/bin/osascript")
+                .args([
+                    "-e",
+                    "on run argv",
+                    "-e",
+                    "display notification (item 2 of argv) with title (item 1 of argv) sound name \"Glass\"",
+                    "-e",
+                    "end run",
+                    "--",
+                    &title,
+                    &body,
+                ])
+                .output();
+        });
+    }
+    #[cfg(all(not(test), target_os = "linux"))]
+    {
+        let title = title.clone();
+        let body = body.clone();
+        std::thread::spawn(move || {
+            let _ = std::process::Command::new("notify-send")
+                .args([&title, &body])
+                .output();
+        });
+    }
+    #[cfg(not(test))]
+    let _ = (title.len(), body.len());
+
+    #[cfg(all(not(test), target_os = "windows"))]
+    if let Some(window) = handle.get_webview_window("main") {
+        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    }
+
+    crate::tray::show_main_window(handle);
+    if let Err(error) = handle.emit(EVENT_AGY_FAMILY_ALERT, event) {
+        log::warn!("failed to emit agy family alert: {error}");
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -708,6 +809,7 @@ pub fn evaluate_alerts(
     account_key: &str,
     today: &FamilySummary,
     weekly: &FamilySummary,
+    current_week: Option<&FamilySummary>,
     latest_quota: Option<&FamilyLatestQuota>,
     now_secs: i64,
     last_fired: &mut HashMap<String, i64>,
@@ -807,6 +909,53 @@ pub fn evaluate_alerts(
             None,
         ));
     }
+    let quota_week = current_week.unwrap_or(weekly);
+    let my_quota_week = quota_week.my_usage.as_ref().unwrap_or(&empty_member);
+    if let Some(limit) = config.weekly_quota_pct_limit.filter(|limit| *limit > 0.0) {
+        if my_quota_week.weekly_quota_tiers.is_empty() {
+            if my_quota_week.quota_delta_weekly_pct >= limit {
+                push_if_due(alert(
+                    format!("{account_key}:weekly_quota:total"),
+                    "weekly_quota_pct",
+                    "已达个人本周额度上限，请停止使用",
+                    format!(
+                        "本周个人额度消耗 {:.1}%，已达到上限 {:.1}%",
+                        my_quota_week.quota_delta_weekly_pct, limit
+                    ),
+                    true,
+                    my_quota_week.quota_delta_weekly_pct,
+                    limit,
+                    account_key,
+                    None,
+                ));
+            }
+        } else {
+            for tier in &my_quota_week.weekly_quota_tiers {
+                if tier.member_used_pct >= limit {
+                    let reset_key = tier.resets_at.as_deref().unwrap_or("rolling");
+                    let reset_text = tier
+                        .resets_at
+                        .as_deref()
+                        .map(|value| format!("，重置时间 {value}"))
+                        .unwrap_or_default();
+                    push_if_due(alert(
+                        format!("{account_key}:weekly_quota:{}:{reset_key}", tier.tier_name),
+                        "weekly_quota_pct",
+                        "已达个人本周额度上限，请停止使用",
+                        format!(
+                            "{} 本周个人额度已用 {:.1}%，达到上限 {:.1}%（家庭账号总用量 {:.1}%）{}",
+                            tier.tier_name, tier.member_used_pct, limit, tier.account_used_pct, reset_text
+                        ),
+                        true,
+                        tier.member_used_pct,
+                        limit,
+                        account_key,
+                        Some(tier.tier_name.clone()),
+                    ));
+                }
+            }
+        }
+    }
     let quota_with_limit = config.low_quota_remaining_pct.and_then(|limit| {
         latest_quota
             .or(weekly.latest_quota.as_ref())
@@ -890,7 +1039,11 @@ pub async fn fetch_summary(
         .filter(|value| !value.trim().is_empty())
         .or_else(|| config.tracked_accounts.first().cloned())
         .unwrap_or_else(|| "all".to_string());
-    let range = if range.is_empty() { "7d" } else { range };
+    let range = if range.is_empty() {
+        "current_week"
+    } else {
+        range
+    };
     let url = server_url(&config, "/api/summary");
     let mut query = vec![
         ("accountKey", account),
@@ -1103,6 +1256,7 @@ pub async fn report_and_check_alerts(
                     &account_key,
                     &response.today_summary,
                     &response.weekly_summary,
+                    response.current_week_summary.as_ref(),
                     response.weekly_summary.latest_quota.as_ref(),
                     now,
                     &mut state.last_alert_fired_at,
@@ -1110,19 +1264,23 @@ pub async fn report_and_check_alerts(
                 );
                 if !alerts.is_empty() {
                     if let Some(handle) = &app_handle {
-                        let event = AgyFamilyAlertEvent {
-                            account_key: account_key.clone(),
-                            member_name: config.member_name.clone(),
-                            triggered_at: now,
-                            alerts: alerts.clone(),
-                        };
-                        if let Err(error) = handle.emit(EVENT_AGY_FAMILY_ALERT, event) {
-                            log::warn!("failed to emit agy family alert: {error}");
-                        }
+                        deliver_alert_event(
+                            handle,
+                            AgyFamilyAlertEvent {
+                                account_key: account_key.clone(),
+                                member_name: config.member_name.clone(),
+                                triggered_at: now,
+                                alerts: alerts.clone(),
+                            },
+                        );
                     }
                     report.alerts.extend(alerts);
                 }
-                report.summaries.push(response.weekly_summary);
+                report.summaries.push(
+                    response
+                        .current_week_summary
+                        .unwrap_or(response.weekly_summary),
+                );
             }
             Err(error) => report.errors.push(format!("{account_key}: {error}")),
         }
@@ -1456,7 +1614,7 @@ mod tests {
         let weekly = summary_with_mine(6.0, 2000, 50.0, 10.0);
         let mut fired = HashMap::new();
         let alerts = evaluate_alerts(
-            &config, "family", &today, &weekly, None, 1000, &mut fired, false,
+            &config, "family", &today, &weekly, None, None, 1000, &mut fired, false,
         );
         let kinds: HashSet<_> = alerts.iter().map(|alert| alert.kind.as_str()).collect();
         assert_eq!(kinds.len(), 5);
@@ -1470,11 +1628,11 @@ mod tests {
             assert!(kinds.contains(kind), "missing alert kind {kind}");
         }
         let duplicate = evaluate_alerts(
-            &config, "family", &today, &weekly, None, 1001, &mut fired, false,
+            &config, "family", &today, &weekly, None, None, 1001, &mut fired, false,
         );
         assert!(duplicate.is_empty());
         let bypass = evaluate_alerts(
-            &config, "family", &today, &weekly, None, 1002, &mut fired, true,
+            &config, "family", &today, &weekly, None, None, 1002, &mut fired, true,
         );
         assert_eq!(bypass.len(), alerts.len());
         let expired = evaluate_alerts(
@@ -1483,11 +1641,100 @@ mod tests {
             &today,
             &weekly,
             None,
+            None,
             1000 + 31 * 60,
             &mut fired,
             false,
         );
         assert_eq!(expired.len(), alerts.len());
+    }
+
+    #[test]
+    fn weekly_quota_pct_alert_triggers_at_cap_and_ignores_day1_high_share() {
+        let config = AgyFamilyConfig {
+            daily_cost_limit_usd: None,
+            weekly_cost_limit_usd: None,
+            daily_token_limit: None,
+            share_pct_limit: None,
+            weekly_quota_pct_limit: Some(20.0),
+            low_quota_remaining_pct: None,
+            ..Default::default()
+        };
+        let today = FamilySummary::default();
+        let mut current = FamilySummary {
+            my_usage: Some(FamilyMember {
+                weekly_quota_tiers: vec![MemberWeeklyQuotaTier {
+                    tier_name: "agy_gemini_weekly".into(),
+                    account_used_pct: 0.5,
+                    member_used_pct: 0.5,
+                    member_share_pct: 100.0,
+                    resets_at: Some("2026-12-10T10:00:00Z".into()),
+                    window_start: Some(1),
+                }],
+                max_weekly_quota_used_pct: 0.5,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut fired = HashMap::new();
+        let day_one = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &current,
+            Some(&current),
+            None,
+            1000,
+            &mut fired,
+            false,
+        );
+        assert!(day_one.is_empty());
+
+        if let Some(member) = current.my_usage.as_mut() {
+            member.weekly_quota_tiers[0].member_used_pct = 20.1;
+            member.max_weekly_quota_used_pct = 20.1;
+        }
+        let first = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &current,
+            Some(&current),
+            None,
+            1000,
+            &mut fired,
+            false,
+        );
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].kind, "weekly_quota_pct");
+        assert_eq!(first[0].severity, "critical");
+        let duplicate = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &current,
+            Some(&current),
+            None,
+            1001,
+            &mut fired,
+            false,
+        );
+        assert!(duplicate.is_empty());
+        if let Some(member) = current.my_usage.as_mut() {
+            member.weekly_quota_tiers[0].resets_at = Some("2026-12-17T10:00:00Z".into());
+        }
+        let next_cycle = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &current,
+            Some(&current),
+            None,
+            1002,
+            &mut fired,
+            false,
+        );
+        assert_eq!(next_cycle.len(), 1);
     }
 
     #[test]

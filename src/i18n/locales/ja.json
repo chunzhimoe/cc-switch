@@ -2982,7 +2982,8 @@
         "today": "今日",
         "7d": "過去 7 日",
         "30d": "過去 30 日",
-        "all": "すべて"
+        "all": "すべて",
+        "currentWeek": "現在のリセット周期"
       },
       "actions": {
         "syncNow": "今すぐサンプリングして報告",
@@ -3009,7 +3010,8 @@
         "cost": "自分の費用",
         "tokens": "自分のトークン",
         "share": "ファミリー内シェア",
-        "quota": "5時間 / 週次クォータ"
+        "quota": "5時間 / 週次クォータ",
+        "weeklyQuotaUsed": "今週の個人割当使用量"
       },
       "members": {
         "title": "ファミリーメンバー",
@@ -3019,7 +3021,9 @@
         "tokens": "トークン",
         "sessions": "セッション数",
         "quota": "5時間 / 週次",
-        "me": "（自分）"
+        "me": "（自分）",
+        "weeklyQuota": "今週の割当",
+        "capReached": "上限到達"
       },
       "sessions": {
         "title": "最近のセッション",
@@ -3055,7 +3059,9 @@
         "dailyTokens": "1日のトークン上限",
         "sharePct": "ファミリー費用シェア上限（%）",
         "lowQuota": "いずれかの残りクォータが ≤（%）で通知",
-        "cooldown": "クールダウン（分）"
+        "cooldown": "クールダウン（分）",
+        "weeklyQuotaPct": "個人の今週の割当上限（%）",
+        "weeklyQuotaHint": "Google の週次リセットに従い、共有アカウントの使用量をメンバー間で按分します。費用シェア上限は任意で空欄にできます。"
       },
       "messages": {
         "saved": "ファミリー設定を保存しました",
@@ -3069,7 +3075,8 @@
         "lowQuota": "残りクォータ低下",
         "currentVsThreshold": "現在 {{current}} · しきい値 {{threshold}}",
         "viewFamily": "ファミリー使用量を見る",
-        "acknowledge": "了解"
+        "acknowledge": "了解",
+        "weeklyQuotaCap": "個人週次上限 · 使用を停止"
       },
       "tiers": {
         "geminiFiveHour": "Gemini 5時間",
@@ -3077,7 +3084,8 @@
         "geminiArgonWeekly": "Gemini Argon 週次",
         "thirdPartyFiveHour": "Claude/GPT 5時間",
         "thirdPartyWeekly": "Claude/GPT 週次"
-      }
+      },
+      "windowRange": "現在の週ウィンドウ: {{start}} ~ {{end}}"
     }
   },
   "usageScript": {

@@ -2891,7 +2891,8 @@
         "today": "Bugün",
         "7d": "Son 7 gün",
         "30d": "Son 30 gün",
-        "all": "Tümü"
+        "all": "Tümü",
+        "currentWeek": "Geçerli sıfırlama dönemi"
       },
       "actions": {
         "syncNow": "Şimdi örnekle ve bildir",
@@ -2918,7 +2919,8 @@
         "cost": "Maliyetim",
         "tokens": "Tokenlarım",
         "share": "Aile payı",
-        "quota": "5 saatlik / haftalık kota"
+        "quota": "5 saatlik / haftalık kota",
+        "weeklyQuotaUsed": "Haftalık kişisel kotam"
       },
       "members": {
         "title": "Aile üyeleri",
@@ -2928,7 +2930,9 @@
         "tokens": "Token",
         "sessions": "Oturum sayısı",
         "quota": "5 saat / hafta",
-        "me": "(ben)"
+        "me": "(ben)",
+        "weeklyQuota": "Haftalık kota",
+        "capReached": "Limite ulaşıldı"
       },
       "sessions": {
         "title": "Son oturumlar",
@@ -2964,7 +2968,9 @@
         "dailyTokens": "Günlük token sınırı",
         "sharePct": "Aile maliyet payı sınırı (%)",
         "lowQuota": "Kalan kota ≤ (%) olduğunda uyar",
-        "cooldown": "Bekleme süresi (dakika)"
+        "cooldown": "Bekleme süresi (dakika)",
+        "weeklyQuotaPct": "Kişisel haftalık kota sınırı (%)",
+        "weeklyQuotaHint": "Google'ın haftalık sıfırlamasını izler ve paylaşılan hesap kullanımını üyeler arasında oransal böler. Maliyet payı sınırı isteğe bağlıdır ve boş bırakılabilir."
       },
       "messages": {
         "saved": "Aile yapılandırması kaydedildi",
@@ -2978,7 +2984,8 @@
         "lowQuota": "Kalan kota düşük",
         "currentVsThreshold": "Geçerli {{current}} · eşik {{threshold}}",
         "viewFamily": "Aile kullanımını görüntüle",
-        "acknowledge": "Anladım"
+        "acknowledge": "Anladım",
+        "weeklyQuotaCap": "Kişisel haftalık limit · kullanmayı bırak"
       },
       "tiers": {
         "geminiFiveHour": "Gemini 5 saat",
@@ -2986,7 +2993,8 @@
         "geminiArgonWeekly": "Gemini Argon haftalık",
         "thirdPartyFiveHour": "Claude/GPT 5 saat",
         "thirdPartyWeekly": "Claude/GPT haftalık"
-      }
+      },
+      "windowRange": "Geçerli haftalık aralık: {{start}} ~ {{end}}"
     }
   },
   "usageScript": {

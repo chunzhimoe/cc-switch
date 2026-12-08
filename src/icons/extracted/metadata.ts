@@ -670,6 +670,13 @@ export const iconMetadata: Record<string, IconMetadata> = {
     keywords: ["antigravity", "agy", "google"],
     defaultColor: "#3186FF",
   },
+  windsurf: {
+    name: "windsurf",
+    displayName: "Windsurf",
+    category: "ai-provider",
+    keywords: ["windsurf", "codeium", "devin", "ide"],
+    defaultColor: "#09B6A2",
+  },
   hermes: {
     name: "hermes",
     displayName: "Hermes",

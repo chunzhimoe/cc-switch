@@ -2982,7 +2982,8 @@
         "today": "Today",
         "7d": "Last 7 days",
         "30d": "Last 30 days",
-        "all": "All"
+        "all": "All",
+        "currentWeek": "Current reset cycle"
       },
       "actions": {
         "syncNow": "Sample and report now",
@@ -3009,7 +3010,8 @@
         "cost": "My cost",
         "tokens": "My tokens",
         "share": "Family share",
-        "quota": "5h / weekly quota"
+        "quota": "5h / weekly quota",
+        "weeklyQuotaUsed": "My weekly quota used"
       },
       "members": {
         "title": "Family members",
@@ -3019,7 +3021,9 @@
         "tokens": "Tokens",
         "sessions": "Sessions",
         "quota": "5h / weekly",
-        "me": "(me)"
+        "me": "(me)",
+        "weeklyQuota": "Weekly quota",
+        "capReached": "Cap reached"
       },
       "sessions": {
         "title": "Recent sessions",
@@ -3055,7 +3059,9 @@
         "dailyTokens": "Daily token limit",
         "sharePct": "Family cost share limit (%)",
         "lowQuota": "Warn when any remaining quota ≤ (%)",
-        "cooldown": "Cooldown (minutes)"
+        "cooldown": "Cooldown (minutes)",
+        "weeklyQuotaPct": "Personal weekly quota cap (%)",
+        "weeklyQuotaHint": "Follows Google's weekly reset and proportionally splits shared account usage across members. Family cost share below is optional and can be blank."
       },
       "messages": {
         "saved": "Family configuration saved",
@@ -3069,7 +3075,8 @@
         "lowQuota": "Low remaining quota",
         "currentVsThreshold": "Current {{current}} · threshold {{threshold}}",
         "viewFamily": "View family usage",
-        "acknowledge": "Got it"
+        "acknowledge": "Got it",
+        "weeklyQuotaCap": "Weekly personal cap · stop using"
       },
       "tiers": {
         "geminiFiveHour": "Gemini 5-hour",
@@ -3077,7 +3084,8 @@
         "geminiArgonWeekly": "Gemini Argon weekly",
         "thirdPartyFiveHour": "Claude/GPT 5-hour",
         "thirdPartyWeekly": "Claude/GPT weekly"
-      }
+      },
+      "windowRange": "Current week window: {{start}} ~ {{end}}"
     }
   },
   "usageScript": {

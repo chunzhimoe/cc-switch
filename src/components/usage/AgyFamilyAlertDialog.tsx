@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 import {
@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useTauriEvent } from "@/hooks/useTauriEvent";
+import { agyFamilyApi } from "@/lib/api";
 import type { AgyFamilyAlertEvent } from "@/lib/api/agyFamily";
 import { cn } from "@/lib/utils";
 import { agyFamilyTierLabel, formatUnixDateTime } from "./agyFamilyFormat";
@@ -27,8 +28,37 @@ export function AgyFamilyAlertDialog({
   const [queue, setQueue] = useState<AgyFamilyAlertEvent[]>([]);
   const event = queue[0] ?? null;
 
+  useEffect(() => {
+    agyFamilyApi
+      .takePendingAlerts()
+      .then((items) => {
+        if (items.length === 0) return;
+        setQueue((current) => {
+          const known = new Set(
+            current.map((item) => `${item.triggeredAt}:${item.accountKey}`),
+          );
+          const additions = items.filter((item) => {
+            const key = `${item.triggeredAt}:${item.accountKey}`;
+            if (known.has(key)) return false;
+            known.add(key);
+            return true;
+          });
+          return [...current, ...additions];
+        });
+      })
+      .catch(() => {});
+  }, []);
+
   useTauriEvent<AgyFamilyAlertEvent>("agy-family-alert", (payload) => {
-    setQueue((current) => [...current, payload]);
+    setQueue((current) =>
+      current.some(
+        (item) =>
+          item.triggeredAt === payload.triggeredAt &&
+          item.accountKey === payload.accountKey,
+      )
+        ? current
+        : [...current, payload],
+    );
   });
 
   const close = () => setQueue((current) => current.slice(1));
@@ -76,12 +106,17 @@ export function AgyFamilyAlertDialog({
               <div className="flex flex-wrap items-center gap-2">
                 <Badge
                   variant={
-                    alert.kind === "low_quota" ? "destructive" : "secondary"
+                    alert.kind === "low_quota" ||
+                    alert.kind === "weekly_quota_pct"
+                      ? "destructive"
+                      : "secondary"
                   }
                 >
                   {alert.kind === "low_quota"
                     ? t("usage.agyFamily.alert.lowQuota")
-                    : t("usage.agyFamily.alert.personalThreshold")}
+                    : alert.kind === "weekly_quota_pct"
+                      ? t("usage.agyFamily.alert.weeklyQuotaCap")
+                      : t("usage.agyFamily.alert.personalThreshold")}
                 </Badge>
                 <h3 className="text-strong font-semibold text-fg-1">
                   {alert.tierName

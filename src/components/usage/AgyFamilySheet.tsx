@@ -44,7 +44,7 @@ import {
 } from "./agyFamilyFormat";
 import { settingsCardClass, settingsGroupTitleClass } from "./settingsStyles";
 
-type FamilyRange = "today" | "7d" | "30d" | "all";
+type FamilyRange = "current_week" | "today" | "7d" | "30d" | "all";
 type SessionScope = "mine" | "all";
 
 const REPORT_INTERVAL_PRESETS = [
@@ -121,7 +121,7 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
   const [status, setStatus] = useState<AgyFamilyStatus | null>(null);
   const [draft, setDraft] = useState<AgyFamilyConfig>(defaultAgyFamilyConfig);
   const [summary, setSummary] = useState<FamilySummary | null>(null);
-  const [range, setRange] = useState<FamilyRange>("7d");
+  const [range, setRange] = useState<FamilyRange>("current_week");
   const [scope, setScope] = useState<SessionScope>("mine");
   const [account, setAccount] = useState<string>("");
   const [manualAccount, setManualAccount] = useState("");
@@ -270,6 +270,11 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
 
   const quota = summary?.latestQuota;
   const myUsage = summary?.myUsage;
+  const weeklyQuotaCap =
+    savedConfig?.weeklyQuotaPctLimit != null &&
+    savedConfig.weeklyQuotaPctLimit > 0
+      ? savedConfig.weeklyQuotaPctLimit
+      : null;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -347,6 +352,10 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                       onValueChange={setRange}
                       items={[
                         {
+                          value: "current_week",
+                          label: t("usage.agyFamily.ranges.currentWeek"),
+                        },
+                        {
                           value: "today",
                           label: t("usage.agyFamily.ranges.today"),
                         },
@@ -387,6 +396,15 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                       {t("usage.agyFamily.actions.openWeb")}
                     </Button>
                   </div>
+
+                  {summary?.windowStart && summary?.windowEnd ? (
+                    <p className="m-0 -mt-1 text-caption text-fg-2">
+                      {t("usage.agyFamily.windowRange", {
+                        start: formatUnixDateTime(summary.windowStart),
+                        end: formatUnixDateTime(summary.windowEnd),
+                      })}
+                    </p>
+                  ) : null}
 
                   {summaryLoading && !summary ? (
                     <div className="flex justify-center py-10">
@@ -465,13 +483,21 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                             `${(myUsage?.costSharePct ?? 0).toFixed(1)}%`,
                           ],
                           [
-                            t("usage.agyFamily.my.quota"),
-                            `${(myUsage?.quotaDelta5hPct ?? 0).toFixed(1)}% / ${(myUsage?.quotaDeltaWeeklyPct ?? 0).toFixed(1)}%`,
+                            t("usage.agyFamily.my.weeklyQuotaUsed"),
+                            `${(myUsage?.maxWeeklyQuotaUsedPct ?? 0).toFixed(1)}%${weeklyQuotaCap != null ? ` / ${weeklyQuotaCap.toFixed(0)}%` : ""}`,
                           ],
                         ].map(([label, value]) => (
                           <div
                             key={label}
-                            className="rounded-panel border border-border p-3"
+                            className={cn(
+                              "rounded-panel border border-border p-3",
+                              label ===
+                                t("usage.agyFamily.my.weeklyQuotaUsed") &&
+                                weeklyQuotaCap != null &&
+                                (myUsage?.maxWeeklyQuotaUsedPct ?? 0) >=
+                                  weeklyQuotaCap &&
+                                "border-destructive/50 bg-destructive/5",
+                            )}
                           >
                             <div className="text-caption text-fg-2">
                               {label}
@@ -509,6 +535,9 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                                 <th className="px-3 py-2 text-end font-medium">
                                   {t("usage.agyFamily.members.quota")}
                                 </th>
+                                <th className="px-3 py-2 text-end font-medium">
+                                  {t("usage.agyFamily.members.weeklyQuota")}
+                                </th>
                               </tr>
                             </thead>
                             <tbody>
@@ -519,7 +548,8 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                                 >
                                   <td className="px-3 py-2 font-medium text-fg-1">
                                     {member.memberName}
-                                    {member.memberId === draft.memberId ? (
+                                    {member.memberId ===
+                                    savedConfig?.memberId ? (
                                       <span className="ms-1 text-caption text-fg-2">
                                         {t("usage.agyFamily.members.me")}
                                       </span>
@@ -543,6 +573,42 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                                   <td className="px-3 py-2 text-end tabular-nums">
                                     {member.quotaDelta5hPct.toFixed(1)}% /{" "}
                                     {member.quotaDeltaWeeklyPct.toFixed(1)}%
+                                  </td>
+                                  <td className="px-3 py-2 text-end tabular-nums">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <span
+                                        className={cn(
+                                          weeklyQuotaCap != null &&
+                                            member.maxWeeklyQuotaUsedPct >=
+                                              weeklyQuotaCap &&
+                                            "font-semibold text-destructive",
+                                        )}
+                                      >
+                                        {member.maxWeeklyQuotaUsedPct.toFixed(
+                                          1,
+                                        )}
+                                        %
+                                      </span>
+                                      {weeklyQuotaCap != null &&
+                                      member.maxWeeklyQuotaUsedPct >=
+                                        weeklyQuotaCap ? (
+                                        <span className="rounded bg-destructive px-1 py-0.5 text-[10px] font-medium text-destructive-foreground">
+                                          {t(
+                                            "usage.agyFamily.members.capReached",
+                                          )}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    {member.weeklyQuotaTiers.length > 0 ? (
+                                      <div className="mt-0.5 text-caption text-fg-2">
+                                        {member.weeklyQuotaTiers
+                                          .map(
+                                            (tier) =>
+                                              `${tier.tierName.includes("third_party") ? "3P" : "Gemini"} ${tier.memberUsedPct.toFixed(1)}%`,
+                                          )
+                                          .join(" · ")}
+                                      </div>
+                                    ) : null}
                                   </td>
                                 </tr>
                               ))}
@@ -821,6 +887,17 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                     onChange={(alertsEnabled) => updateDraft({ alertsEnabled })}
                   />
                   <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label={t("usage.agyFamily.config.weeklyQuotaPct")}>
+                      <NumberInput
+                        value={draft.weeklyQuotaPctLimit}
+                        onChange={(weeklyQuotaPctLimit) =>
+                          updateDraft({ weeklyQuotaPctLimit })
+                        }
+                      />
+                      <span className="text-caption text-fg-2">
+                        {t("usage.agyFamily.config.weeklyQuotaHint")}
+                      </span>
+                    </Field>
                     <Field label={t("usage.agyFamily.config.dailyCost")}>
                       <NumberInput
                         value={draft.dailyCostLimitUsd}
