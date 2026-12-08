@@ -102,6 +102,7 @@ jobs:
               - "src-tauri/src/omp_config.rs"
               - "src-tauri/src/services/*_account/**"
               - "src-tauri/src/services/*_account.rs"
+              - "src-tauri/src/services/agy_family.rs"
               - "src-tauri/src/services/provider/mod.rs"
               - "src-tauri/src/services/skill_repo_tokens.rs"
               - "src-tauri/src/services/subscription.rs"

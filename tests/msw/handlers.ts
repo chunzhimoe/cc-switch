@@ -456,6 +456,9 @@ export const handlers = [
   http.post(`${TAURI_ENDPOINT}/take_startup_attach_failures`, () =>
     success([]),
   ),
+  http.post(`${TAURI_ENDPOINT}/take_pending_agy_family_alerts`, () =>
+    success([]),
+  ),
   http.post(`${TAURI_ENDPOINT}/take_tray_navigation`, () => success(null)),
   http.post(`${TAURI_ENDPOINT}/tray_app_page_seen`, () => success(null)),
   http.post(`${TAURI_ENDPOINT}/add_to_failover_queue`, () => success(true)),
