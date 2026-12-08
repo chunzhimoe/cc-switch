@@ -1,0 +1,26 @@
+{
+  "version": "4.0.52",
+  "items": [
+    {
+      "type": "new",
+      "zh": "家庭组新增小时时段数据与自定义时段查询，可查看每个时段具体是谁在使用",
+      "zh-TW": "家庭組新增小時時段數據與自訂時段查詢，可查看每個時段具體是誰在使用",
+      "en": "Family groups add hourly activity data and custom time-range queries showing who was active",
+      "ja": "家族グループに時間帯別データとカスタム期間検索を追加し、時間帯ごとの利用者を表示"
+    },
+    {
+      "type": "improve",
+      "zh": "支持按具体 Antigravity 账号独立切换查看额度，不再多号混在一起",
+      "zh-TW": "支援按具體 Antigravity 帳號獨立切換查看額度，不再多號混在一起",
+      "en": "Switch individual Antigravity accounts to view quotas without mixing accounts",
+      "ja": "Antigravity アカウント別に quota を切り替え表示できるよう改善"
+    },
+    {
+      "type": "improve",
+      "zh": "完整保留当前 Google 重置周期全部消耗，并随重置周期自动清理旧数据",
+      "zh-TW": "完整保留目前 Google 重置週期全部消耗，並隨重置週期自動清理舊資料",
+      "en": "Retain all usage in the current Google reset cycle and auto-clean prior cycles",
+      "ja": "現在の Google リセット周期内の消費を保持し、旧周期データを自動整理"
+    }
+  ]
+}
