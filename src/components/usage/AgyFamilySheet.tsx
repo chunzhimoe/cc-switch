@@ -44,7 +44,7 @@ import {
 } from "./agyFamilyFormat";
 import { settingsCardClass, settingsGroupTitleClass } from "./settingsStyles";
 
-type FamilyRange = "current_week" | "today" | "7d" | "30d" | "all";
+type FamilyRange = "current_week" | "5h" | "24h" | "today" | "7d" | "custom";
 type SessionScope = "mine" | "all";
 
 const REPORT_INTERVAL_PRESETS = [
@@ -54,6 +54,49 @@ const REPORT_INTERVAL_PRESETS = [
   { seconds: 3600, label: "1h" },
   { seconds: 7200, label: "2h" },
 ];
+
+function toLocalDatetimeInput(unixSeconds: number): string {
+  const date = new Date(unixSeconds * 1000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function parseLocalDatetimeInput(value: string): number | null {
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? Math.floor(time / 1000) : null;
+}
+
+function defaultCustomInputs() {
+  const end = Math.floor(Date.now() / 1000);
+  return {
+    start: toLocalDatetimeInput(end - 3 * 3600),
+    end: toLocalDatetimeInput(end),
+  };
+}
+
+function hourRangeLabel(start: number, end: number): string {
+  const left = new Date(start * 1000);
+  const right = new Date(end * 1000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(left.getMonth() + 1)}-${pad(left.getDate())} ${pad(left.getHours())}:00–${pad(right.getHours())}:00`;
+}
+
+const TIMELINE_COLORS = [
+  "#5268dc",
+  "#18a058",
+  "#d99000",
+  "#d64545",
+  "#8b5cf6",
+  "#0891b2",
+  "#db2777",
+  "#64748b",
+];
+
+function timelineColor(memberId: string, index: number): string {
+  let hash = 0;
+  for (const ch of memberId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return TIMELINE_COLORS[(hash + index) % TIMELINE_COLORS.length];
+}
 
 interface AgyFamilySheetProps {
   open: boolean;
@@ -130,6 +173,16 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [initialCustom] = useState(defaultCustomInputs);
+  const [customStartInput, setCustomStartInput] = useState(initialCustom.start);
+  const [customEndInput, setCustomEndInput] = useState(initialCustom.end);
+  const [appliedCustomRange, setAppliedCustomRange] = useState<{
+    startAt: number;
+    endAt: number;
+  } | null>(() => ({
+    startAt: parseLocalDatetimeInput(initialCustom.start) ?? 0,
+    endAt: parseLocalDatetimeInput(initialCustom.end) ?? 0,
+  }));
 
   const savedConfig = status?.config;
   const configured = Boolean(
@@ -140,7 +193,12 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
       savedConfig.trackedAccounts.length > 0,
   );
   const effectiveAccount =
-    account || savedConfig?.trackedAccounts[0] || summary?.accounts[0] || "all";
+    account ||
+    savedConfig?.trackedAccounts[0] ||
+    status?.currentLiveAccount ||
+    summary?.accounts[0] ||
+    status?.knownLocalAccounts[0] ||
+    "all";
   const myMemberId = savedConfig?.memberId ?? "";
 
   const loadStatus = useCallback(async () => {
@@ -160,10 +218,13 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
     if (!configured) return;
     setSummaryLoading(true);
     try {
+      const customRange = range === "custom" ? appliedCustomRange : null;
       const next = await agyFamilyApi.fetchSummary(
         effectiveAccount,
         range,
         scope === "all" ? "all" : undefined,
+        customRange?.startAt || undefined,
+        customRange?.endAt || undefined,
       );
       setSummary(next);
     } catch (error) {
@@ -171,7 +232,7 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
     } finally {
       setSummaryLoading(false);
     }
-  }, [configured, effectiveAccount, range, scope]);
+  }, [configured, effectiveAccount, range, scope, appliedCustomRange]);
 
   useEffect(() => {
     if (open) void loadStatus();
@@ -185,10 +246,16 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
     const values = new Set<string>([
       ...(savedConfig?.trackedAccounts ?? []),
       ...(summary?.accounts ?? []),
+      ...(status?.knownLocalAccounts ?? []),
     ]);
     if (effectiveAccount !== "all") values.add(effectiveAccount);
     return Array.from(values).filter(Boolean).sort();
-  }, [savedConfig?.trackedAccounts, effectiveAccount, summary?.accounts]);
+  }, [
+    savedConfig?.trackedAccounts,
+    effectiveAccount,
+    summary?.accounts,
+    status?.knownLocalAccounts,
+  ]);
 
   const sessions = useMemo(() => {
     const all = summary?.sessions ?? [];
@@ -335,12 +402,17 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">
-                          {t("usage.agyFamily.ranges.all")}
-                        </SelectItem>
+                        {accountOptions.length === 0 ? (
+                          <SelectItem value="all">
+                            {t("usage.agyFamily.ranges.all")}
+                          </SelectItem>
+                        ) : null}
                         {accountOptions.map((value) => (
                           <SelectItem key={value} value={value}>
                             {value}
+                            {value === status?.currentLiveAccount
+                              ? ` (${t("usage.agyFamily.config.currentLive")})`
+                              : ""}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -361,12 +433,16 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                         },
                         { value: "7d", label: t("usage.agyFamily.ranges.7d") },
                         {
-                          value: "30d",
-                          label: t("usage.agyFamily.ranges.30d"),
+                          value: "5h",
+                          label: t("usage.agyFamily.ranges.5h"),
                         },
                         {
-                          value: "all",
-                          label: t("usage.agyFamily.ranges.all"),
+                          value: "24h",
+                          label: t("usage.agyFamily.ranges.24h"),
+                        },
+                        {
+                          value: "custom",
+                          label: t("usage.agyFamily.ranges.custom"),
                         },
                       ]}
                     />
@@ -397,12 +473,96 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                     </Button>
                   </div>
 
+                  {range === "custom" ? (
+                    <div className="flex flex-wrap items-center gap-2 rounded-panel border border-border p-2">
+                      <Input
+                        type="datetime-local"
+                        className="h-8 w-[190px]"
+                        value={customStartInput}
+                        onChange={(event) =>
+                          setCustomStartInput(event.target.value)
+                        }
+                      />
+                      <span className="text-fg-2">~</span>
+                      <Input
+                        type="datetime-local"
+                        className="h-8 w-[190px]"
+                        value={customEndInput}
+                        onChange={(event) =>
+                          setCustomEndInput(event.target.value)
+                        }
+                      />
+                      <Button
+                        className="h-8"
+                        onClick={() => {
+                          const startAt =
+                            parseLocalDatetimeInput(customStartInput);
+                          const endAt = parseLocalDatetimeInput(customEndInput);
+                          if (!startAt || !endAt) return;
+                          setAppliedCustomRange({
+                            startAt: Math.min(startAt, endAt),
+                            endAt: Math.max(startAt, endAt),
+                          });
+                        }}
+                      >
+                        {t("usage.agyFamily.customRange.query")}
+                      </Button>
+                      {(["1h", "3h", "5h", "today", "yesterday"] as const).map(
+                        (preset) => (
+                          <Button
+                            key={preset}
+                            variant="secondary"
+                            className="h-8"
+                            onClick={() => {
+                              const now = Math.floor(Date.now() / 1000);
+                              let startAt = now - 3 * 3600;
+                              let endAt = now;
+                              if (preset === "1h") startAt = now - 3600;
+                              if (preset === "5h") startAt = now - 5 * 3600;
+                              if (preset === "today") {
+                                const day = new Date();
+                                day.setHours(0, 0, 0, 0);
+                                startAt = Math.floor(day.getTime() / 1000);
+                              }
+                              if (preset === "yesterday") {
+                                const day = new Date();
+                                day.setHours(0, 0, 0, 0);
+                                day.setDate(day.getDate() - 1);
+                                startAt = Math.floor(day.getTime() / 1000);
+                                endAt = startAt + 86400;
+                              }
+                              setCustomStartInput(
+                                toLocalDatetimeInput(startAt),
+                              );
+                              setCustomEndInput(toLocalDatetimeInput(endAt));
+                              setAppliedCustomRange({ startAt, endAt });
+                            }}
+                          >
+                            {t(`usage.agyFamily.customRange.presets.${preset}`)}
+                          </Button>
+                        ),
+                      )}
+                    </div>
+                  ) : null}
+
                   {summary?.windowStart && summary?.windowEnd ? (
                     <p className="m-0 -mt-1 text-caption text-fg-2">
                       {t("usage.agyFamily.windowRange", {
                         start: formatUnixDateTime(summary.windowStart),
                         end: formatUnixDateTime(summary.windowEnd),
                       })}
+                      {summary.rangeQuotaDelta?.length
+                        ? ` · ${summary.rangeQuotaDelta.map((tier) => `${agyFamilyTierLabel(t, tier.tierName)} ${tier.startUsedPct.toFixed(1)}%→${tier.endUsedPct.toFixed(1)}%`).join(", ")}`
+                        : ""}
+                    </p>
+                  ) : null}
+                  {summary?.members.some((member) =>
+                    member.weeklyQuotaTiers.some(
+                      (tier) => (tier.baselineUsedPct ?? 0) > 0.05,
+                    ),
+                  ) ? (
+                    <p className="m-0 -mt-1 text-caption text-fg-2">
+                      {t("usage.agyFamily.baselineNote")}
                     </p>
                   ) : null}
 
@@ -507,6 +667,154 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                             </div>
                           </div>
                         ))}
+                      </section>
+
+                      <section className="flex flex-col gap-2">
+                        <h3 className={settingsGroupTitleClass}>
+                          {t("usage.agyFamily.timeline.title")}
+                        </h3>
+                        {(summary.timeline ?? []).length === 0 ? (
+                          <p className="m-0 rounded-panel border border-dashed border-border p-4 text-center text-body text-fg-2">
+                            {t("usage.agyFamily.timeline.empty")}
+                          </p>
+                        ) : (
+                          <div className="rounded-panel border border-border p-3">
+                            {(() => {
+                              const buckets = [
+                                ...(summary.timeline ?? []),
+                              ].sort((a, b) => b.bucketStart - a.bucketStart);
+                              const memberIds = Array.from(
+                                new Set(
+                                  buckets.flatMap((bucket) =>
+                                    bucket.members.map(
+                                      (member) => member.memberId,
+                                    ),
+                                  ),
+                                ),
+                              );
+                              const maxCost = Math.max(
+                                0,
+                                ...buckets.map((bucket) => bucket.totalCostUsd),
+                              );
+                              return (
+                                <>
+                                  <div className="mb-2 flex flex-wrap gap-1.5">
+                                    {memberIds.map((id, index) => (
+                                      <span
+                                        key={id}
+                                        className="rounded-full bg-subtle px-2 py-0.5 text-caption"
+                                        style={{
+                                          color: timelineColor(id, index),
+                                        }}
+                                      >
+                                        ● {id}
+                                      </span>
+                                    ))}
+                                  </div>
+                                  {buckets.map((bucket) => {
+                                    const total = Math.max(
+                                      bucket.totalCostUsd,
+                                      0.000001,
+                                    );
+                                    return (
+                                      <div
+                                        key={bucket.bucketStart}
+                                        className="grid gap-2 border-t border-border py-2 first:border-t-0 sm:grid-cols-[130px_1fr_auto] sm:items-center"
+                                      >
+                                        <button
+                                          type="button"
+                                          className="text-start text-caption font-medium text-action hover:underline"
+                                          onClick={() => {
+                                            setRange("custom");
+                                            setCustomStartInput(
+                                              toLocalDatetimeInput(
+                                                bucket.bucketStart,
+                                              ),
+                                            );
+                                            setCustomEndInput(
+                                              toLocalDatetimeInput(
+                                                bucket.bucketEnd,
+                                              ),
+                                            );
+                                            setAppliedCustomRange({
+                                              startAt: bucket.bucketStart,
+                                              endAt: bucket.bucketEnd,
+                                            });
+                                          }}
+                                        >
+                                          {hourRangeLabel(
+                                            bucket.bucketStart,
+                                            bucket.bucketEnd,
+                                          )}
+                                        </button>
+                                        <div>
+                                          <div
+                                            className="mb-1 flex h-2 overflow-hidden rounded-full bg-subtle"
+                                            style={{
+                                              width: `${Math.max(8, maxCost > 0 ? (bucket.totalCostUsd / maxCost) * 100 : 0)}%`,
+                                            }}
+                                          >
+                                            {bucket.members.map((member) => (
+                                              <span
+                                                key={member.memberId}
+                                                style={{
+                                                  width: `${Math.max(2, (member.totalCostUsd / total) * 100)}%`,
+                                                  background: timelineColor(
+                                                    member.memberId,
+                                                    memberIds.indexOf(
+                                                      member.memberId,
+                                                    ),
+                                                  ),
+                                                }}
+                                              />
+                                            ))}
+                                          </div>
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {bucket.members.map((member) => (
+                                              <span
+                                                key={member.memberId}
+                                                className="rounded-full bg-subtle px-2 py-0.5 text-caption"
+                                                style={{
+                                                  color: timelineColor(
+                                                    member.memberId,
+                                                    memberIds.indexOf(
+                                                      member.memberId,
+                                                    ),
+                                                  ),
+                                                }}
+                                              >
+                                                ● {member.memberName} ·{" "}
+                                                {formatUsd(member.totalCostUsd)}{" "}
+                                                (
+                                                {(
+                                                  (member.totalCostUsd /
+                                                    total) *
+                                                  100
+                                                ).toFixed(0)}
+                                                %) · {member.requestCount}
+                                                {bucket.source ===
+                                                "slices_fallback"
+                                                  ? ` ${t("usage.agyFamily.timeline.fallback")}`
+                                                  : ""}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        </div>
+                                        <div className="text-end text-caption tabular-nums text-fg-2">
+                                          {formatUsd(bucket.totalCostUsd)} ·{" "}
+                                          {formatCompactNumber(
+                                            bucket.totalTokens,
+                                            i18n.language,
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </>
+                              );
+                            })()}
+                          </div>
+                        )}
                       </section>
 
                       <section className="flex flex-col gap-2">

@@ -55,6 +55,8 @@ import { DEFAULT_VISIBLE_APPS, orderAppIds } from "@/config/appConfig";
 import { useUsageEventBridge } from "@/hooks/useUsageEventBridge";
 import { useUsageAutoRefresh } from "@/hooks/useUsageAutoRefresh";
 import { usageApi } from "@/lib/api/usage";
+import { authGetStatus, type ManagedAuthStatus } from "@/lib/api/auth";
+import { AgyAccountQuota } from "@/components/settings/auth/AccountQuota";
 import { getUsageRangePresetLabel, resolveUsageRange } from "@/lib/usageRange";
 import { cn } from "@/lib/utils";
 import { UsageHero } from "./UsageHero";
@@ -501,6 +503,57 @@ export function UsageDashboard({
     );
   }, [providerOptionsData, providerName]);
 
+  const { data: agyAuthStatus } = useQuery<ManagedAuthStatus>({
+    queryKey: ["managed-auth-status", "agy_oauth"],
+    queryFn: () => authGetStatus("agy_oauth"),
+    enabled: appType === "agy",
+    staleTime: 30_000,
+  });
+  const hasLegacyAgySession = providerOptions.some(
+    (option) => option.name === "Antigravity (Session)",
+  );
+  const agyAccounts = useMemo(() => {
+    const merged = new Map<
+      string,
+      { email: string; providerName?: string; id?: string; isCurrent: boolean }
+    >();
+    for (const account of agyAuthStatus?.accounts ?? []) {
+      const email = account.login.trim().toLowerCase();
+      merged.set(email, {
+        email,
+        id: account.id,
+        isCurrent: account.id === agyAuthStatus?.default_account_id,
+      });
+    }
+    for (const option of providerOptions) {
+      const match = /^Antigravity \((.+)\)$/.exec(option.name);
+      if (!match || match[1] === "Session") continue;
+      const email = match[1].trim().toLowerCase();
+      const existing = merged.get(email);
+      merged.set(email, {
+        email,
+        providerName: option.name,
+        id: existing?.id,
+        isCurrent: existing?.isCurrent ?? false,
+      });
+    }
+    return Array.from(merged.values()).sort((a, b) =>
+      a.email.localeCompare(b.email),
+    );
+  }, [agyAuthStatus, providerOptions]);
+  const selectedAgyEmail = useMemo(() => {
+    const match = providerName
+      ? /^Antigravity \((.+)\)$/.exec(providerName)
+      : null;
+    return match && match[1] !== "Session" ? match[1] : null;
+  }, [providerName]);
+  const selectedAgyAccount = selectedAgyEmail
+    ? agyAccounts.find(
+        (account) =>
+          account.email.toLowerCase() === selectedAgyEmail.toLowerCase(),
+      )
+    : undefined;
+
   const providerTotal = providerOptions.reduce((sum, p) => sum + p.count, 0);
   // 触发器：「供应商 / 模型」，哪一级选了就换成选中的名字
   const providerText = providerName
@@ -753,6 +806,63 @@ export function UsageDashboard({
       </DropdownMenu>
     </div>
   );
+
+  const agyAccountBar =
+    appType === "agy" && (agyAccounts.length > 0 || hasLegacyAgySession) ? (
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-t border-border px-6 py-2">
+        <span className="text-caption font-medium text-fg-2">
+          {t("usage.agyAccountBar.title")}
+        </span>
+        <button
+          type="button"
+          className={chipClass(providerName === undefined)}
+          onClick={() => pickScope(undefined, undefined)}
+        >
+          {t("usage.agyAccountBar.all")}
+        </button>
+        {agyAccounts.map((account) => {
+          const provider =
+            account.providerName ?? `Antigravity (${account.email})`;
+          return (
+            <button
+              key={account.email}
+              type="button"
+              className={chipClass(providerName === provider)}
+              onClick={() => pickScope(provider, undefined)}
+            >
+              {account.email}
+              {account.isCurrent ? (
+                <span className="ms-1 text-caption text-fg-3">
+                  {t("usage.agyAccountBar.current")}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+        {hasLegacyAgySession ? (
+          <button
+            type="button"
+            className={chipClass(providerName === "Antigravity (Session)")}
+            onClick={() => pickScope("Antigravity (Session)", undefined)}
+          >
+            {t("usage.agyAccountBar.legacy")}
+          </button>
+        ) : null}
+        <div className="ms-auto flex min-w-[220px] items-center justify-end">
+          {selectedAgyAccount?.id ? (
+            <AgyAccountQuota
+              accountId={selectedAgyAccount.id}
+              login={selectedAgyAccount.email}
+              isCurrent={selectedAgyAccount.isCurrent}
+            />
+          ) : (
+            <span className="text-caption text-fg-2">
+              {t("usage.agyAccountBar.selectAccountForQuota")}
+            </span>
+          )}
+        </div>
+      </div>
+    ) : null;
 
   // ── 明细面板 ─────────────────────────────────────────────────────────
   const scopedAppType = appType === "all" ? undefined : appType;
@@ -1014,6 +1124,7 @@ export function UsageDashboard({
         actions={headerActions}
       />
       {filterRow}
+      {agyAccountBar}
       {body}
 
       <RequestDetailPanel

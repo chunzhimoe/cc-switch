@@ -2892,7 +2892,10 @@
         "7d": "Son 7 gün",
         "30d": "Son 30 gün",
         "all": "Tümü",
-        "currentWeek": "Geçerli sıfırlama dönemi"
+        "currentWeek": "Geçerli sıfırlama dönemi",
+        "5h": "Son 5 saat",
+        "24h": "Son 24 saat",
+        "custom": "Özel aralık"
       },
       "actions": {
         "syncNow": "Şimdi örnekle ve bildir",
@@ -2994,7 +2997,30 @@
         "thirdPartyFiveHour": "Claude/GPT 5 saat",
         "thirdPartyWeekly": "Claude/GPT haftalık"
       },
-      "windowRange": "Geçerli haftalık aralık: {{start}} ~ {{end}}"
+      "windowRange": "Geçerli haftalık aralık: {{start}} ~ {{end}}",
+      "customRange": {
+        "query": "Sorgula",
+        "presets": {
+          "1h": "Son 1 saat",
+          "3h": "Son 3 saat",
+          "5h": "Son 5 saat",
+          "today": "Bugün",
+          "yesterday": "Dün"
+        }
+      },
+      "baselineNote": "Bu dönemde izleme öncesi kullanım vardı; kişisel kota yalnızca izlenen yeni kullanımdan paylaştırılır.",
+      "timeline": {
+        "title": "Saatlik etkinlik",
+        "empty": "Bu aralıkta saatlik etkinlik kaydı yok",
+        "fallback": "oturum tahmini"
+      }
+    },
+    "agyAccountBar": {
+      "title": "Antigravity hesabı",
+      "all": "Tüm hesaplar",
+      "current": "geçerli",
+      "legacy": "Eski ayrıştırılmamış",
+      "selectAccountForQuota": "Bağımsız kotasını görmek için belirli bir hesap seçin"
     }
   },
   "usageScript": {

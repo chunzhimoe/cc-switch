@@ -507,6 +507,34 @@ export const handlers = [
       cacheHitRate: 0,
     }),
   ),
+  http.post(`${TAURI_ENDPOINT}/fetch_agy_family_summary`, () =>
+    success({
+      familyName: "Test Family",
+      windowStart: null,
+      windowEnd: null,
+      accountKey: "all",
+      accounts: [],
+      range: "current_week",
+      generatedAt: 0,
+      familyTotal: {
+        requestCount: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        totalTokens: 0,
+        totalCostUsd: 0,
+        quotaDelta5hPct: 0,
+        quotaDeltaWeeklyPct: 0,
+      },
+      members: [],
+      myUsage: null,
+      sessions: [],
+      latestQuota: null,
+      timeline: [],
+      rangeQuotaDelta: null,
+    }),
+  ),
   http.post(`${TAURI_ENDPOINT}/auth_get_status`, async ({ request }) => {
     const { authProvider } = await withJson<{ authProvider: string }>(request);
     return success({

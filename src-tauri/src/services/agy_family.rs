@@ -16,7 +16,9 @@ use tauri::{Emitter, Manager};
 const CONFIG_KEY: &str = "agy_family_config_v1";
 const STATE_KEY: &str = "agy_family_quota_state_v1";
 const LOOKBACK_DAYS: i64 = 35;
-const MAX_SLICES_PER_ACCOUNT: i64 = 400;
+const MAX_SLICES_PER_ACCOUNT: i64 = 1000;
+const MAX_HOURLY_BUCKETS_PER_ACCOUNT: i64 = 500;
+const MAX_REPORTED_HOURLY_KEYS_PER_ACCOUNT: usize = 2000;
 const MAX_REPORTED_SLICE_KEYS_PER_ACCOUNT: usize = 2000;
 const QUOTA_SAMPLE_STALE_SECS: i64 = 15 * 60;
 const HTTP_TIMEOUT_SECS: u64 = 15;
@@ -163,6 +165,8 @@ pub struct AgyFamilyQuotaState {
     pub last_alert_fired_at: HashMap<String, i64>,
     #[serde(default)]
     pub last_reported_slices: HashMap<String, String>,
+    #[serde(default)]
+    pub last_reported_hourly: HashMap<String, String>,
     pub last_report_at: Option<i64>,
     pub last_report_error: Option<String>,
     pub last_quota_sample_at: Option<i64>,
@@ -189,6 +193,54 @@ pub struct FamilyUsageSlice {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+pub struct FamilyHourlyBucket {
+    pub bucket_start: i64,
+    pub request_count: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub cache_creation_tokens: u64,
+    pub total_cost_usd: f64,
+    pub session_count: u64,
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TimelineMemberUsage {
+    pub member_id: String,
+    pub member_name: String,
+    pub request_count: u64,
+    pub total_tokens: u64,
+    pub total_cost_usd: f64,
+    pub session_count: u64,
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SummaryTimelineBucket {
+    pub bucket_start: i64,
+    pub bucket_end: i64,
+    pub request_count: u64,
+    pub total_tokens: u64,
+    pub total_cost_usd: f64,
+    pub members: Vec<TimelineMemberUsage>,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RangeQuotaDeltaTier {
+    pub tier_name: String,
+    pub start_used_pct: f64,
+    pub end_used_pct: f64,
+    pub delta_pct: f64,
+    pub resets_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct FamilyQuotaTier {
     pub name: String,
     pub utilization: f64,
@@ -210,6 +262,7 @@ pub struct FamilyReportPayload {
     pub member_name: String,
     pub account_key: String,
     pub slices: Vec<FamilyUsageSlice>,
+    pub hourly_buckets: Vec<FamilyHourlyBucket>,
     pub quota_snapshot: Option<FamilyQuotaSnapshot>,
 }
 
@@ -232,6 +285,8 @@ pub struct FamilyTotals {
 pub struct MemberWeeklyQuotaTier {
     pub tier_name: String,
     pub account_used_pct: f64,
+    pub baseline_used_pct: Option<f64>,
+    pub tracked_used_pct: Option<f64>,
     pub member_used_pct: f64,
     pub member_share_pct: f64,
     pub resets_at: Option<String>,
@@ -300,6 +355,8 @@ pub struct FamilySummary {
     pub my_usage: Option<FamilyMember>,
     pub sessions: Vec<FamilySession>,
     pub latest_quota: Option<FamilyLatestQuota>,
+    pub timeline: Vec<SummaryTimelineBucket>,
+    pub range_quota_delta: Option<Vec<RangeQuotaDeltaTier>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -307,6 +364,7 @@ pub struct FamilySummary {
 pub struct FamilyReportResponse {
     pub ok: bool,
     pub accepted_slices: u32,
+    pub accepted_hourly_buckets: u32,
     pub today_summary: FamilySummary,
     pub weekly_summary: FamilySummary,
     pub current_week_summary: Option<FamilySummary>,
@@ -608,6 +666,65 @@ fn remember_reported_slices(
     }
 }
 
+fn hourly_key(account_key: &str, bucket_start: i64) -> String {
+    format!("{account_key}\u{1f}{bucket_start}")
+}
+
+fn hourly_fingerprint(bucket: &FamilyHourlyBucket) -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{:.6}|{}|{}",
+        bucket.request_count,
+        bucket.input_tokens,
+        bucket.output_tokens,
+        bucket.cache_read_tokens,
+        bucket.cache_creation_tokens,
+        bucket.total_cost_usd,
+        bucket.session_count,
+        bucket.models.join(","),
+    )
+}
+
+fn filter_changed_hourly_buckets(
+    account_key: &str,
+    buckets: Vec<FamilyHourlyBucket>,
+    last_reported: &HashMap<String, String>,
+) -> Vec<FamilyHourlyBucket> {
+    buckets
+        .into_iter()
+        .filter(|bucket| {
+            let key = hourly_key(account_key, bucket.bucket_start);
+            last_reported
+                .get(&key)
+                .is_none_or(|previous| previous != &hourly_fingerprint(bucket))
+        })
+        .collect()
+}
+
+fn remember_reported_hourly(
+    state: &mut AgyFamilyQuotaState,
+    account_key: &str,
+    fingerprints: Vec<(String, String)>,
+) {
+    for (key, fingerprint) in fingerprints {
+        state.last_reported_hourly.insert(key, fingerprint);
+    }
+    let prefix = format!("{account_key}\u{1f}");
+    let mut keys = state
+        .last_reported_hourly
+        .keys()
+        .filter(|key| key.starts_with(&prefix))
+        .cloned()
+        .collect::<Vec<_>>();
+    if keys.len() <= MAX_REPORTED_HOURLY_KEYS_PER_ACCOUNT {
+        return;
+    }
+    keys.sort_unstable();
+    let remove_count = keys.len() - MAX_REPORTED_HOURLY_KEYS_PER_ACCOUNT;
+    for key in keys.into_iter().take(remove_count) {
+        state.last_reported_hourly.remove(&key);
+    }
+}
+
 fn summarize_session_deltas(map: &HashMap<String, f64>) -> (f64, f64) {
     let sum_for = |suffix: &str| {
         map.iter()
@@ -769,6 +886,61 @@ pub fn collect_account_slices(
             quota_deltas,
             first_seen_at: row.get(9)?,
             last_seen_at: row.get(10)?,
+        })
+    })?;
+    let mut result = Vec::new();
+    for row in rows {
+        result.push(row?);
+    }
+    Ok(result)
+}
+
+pub fn collect_account_hourly_buckets(
+    db: &Database,
+    account_key: &str,
+    lookback_days: i64,
+) -> Result<Vec<FamilyHourlyBucket>, AppError> {
+    let provider_id = agy_account::agy_account_provider_id(account_key);
+    let cutoff = now_secs() - lookback_days * 86400;
+    let fresh = crate::services::sql_helpers::fresh_input_sql("l");
+    let conn = lock_conn!(db.conn);
+    let mut stmt = conn.prepare(&format!(
+        "SELECT (CAST(l.created_at AS INTEGER) / 3600) * 3600 AS bucket_start,
+                COUNT(*) AS request_count,
+                COALESCE(SUM({fresh}), 0) AS input_tokens,
+                COALESCE(SUM(l.output_tokens), 0) AS output_tokens,
+                COALESCE(SUM(l.cache_read_tokens), 0) AS cache_read_tokens,
+                COALESCE(SUM(l.cache_creation_tokens), 0) AS cache_creation_tokens,
+                COALESCE(SUM(CAST(l.total_cost_usd AS REAL)), 0.0) AS total_cost_usd,
+                COUNT(DISTINCT COALESCE(NULLIF(l.session_id, ''), l.request_id)) AS session_count,
+                GROUP_CONCAT(DISTINCT COALESCE(NULLIF(l.model, ''), 'unknown')) AS models
+         FROM proxy_request_logs l
+         WHERE l.app_type = 'agy' AND l.provider_id = ?1 AND l.created_at >= ?2
+         GROUP BY bucket_start
+         ORDER BY bucket_start DESC
+         LIMIT {MAX_HOURLY_BUCKETS_PER_ACCOUNT}"
+    ))?;
+    let rows = stmt.query_map(params![provider_id, cutoff], |row| {
+        let models_raw = row.get::<_, Option<String>>(8)?.unwrap_or_default();
+        let mut models = models_raw
+            .split(',')
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        models.sort();
+        models.dedup();
+        models.truncate(12);
+        Ok(FamilyHourlyBucket {
+            bucket_start: row.get(0)?,
+            request_count: row.get::<_, i64>(1)?.max(0) as u64,
+            input_tokens: row.get::<_, i64>(2)?.max(0) as u64,
+            output_tokens: row.get::<_, i64>(3)?.max(0) as u64,
+            cache_read_tokens: row.get::<_, i64>(4)?.max(0) as u64,
+            cache_creation_tokens: row.get::<_, i64>(5)?.max(0) as u64,
+            total_cost_usd: row.get(6)?,
+            session_count: row.get::<_, i64>(7)?.max(0) as u64,
+            models,
         })
     })?;
     let mut result = Vec::new();
@@ -1030,6 +1202,8 @@ pub async fn fetch_summary(
     account_key: Option<String>,
     range: &str,
     scope: Option<&str>,
+    start_at: Option<i64>,
+    end_at: Option<i64>,
 ) -> Result<FamilySummary, AppError> {
     let config = load_config(db)?;
     if config.server_url.is_empty() {
@@ -1052,6 +1226,12 @@ pub async fn fetch_summary(
     ];
     if let Some(scope) = scope.filter(|scope| !scope.is_empty()) {
         query.push(("scope", scope.to_string()));
+    }
+    if let Some(start_at) = start_at {
+        query.push(("startAt", start_at.to_string()));
+    }
+    if let Some(end_at) = end_at {
+        query.push(("endAt", end_at.to_string()));
     }
     let mut request = crate::proxy::http_client::get_for_url(&url)
         .get(&url)
@@ -1206,21 +1386,47 @@ pub async fn report_and_check_alerts(
     let state_for_slices = state.clone();
     let collected = tauri::async_runtime::spawn_blocking(move || {
         let mut slices = Vec::new();
+        let mut hourly = Vec::new();
         let mut errors = Vec::new();
         for account in collect_accounts {
             match collect_account_slices(&collect_db, &account, &state_for_slices, LOOKBACK_DAYS) {
-                Ok(account_slices) => slices.push((account, account_slices)),
+                Ok(account_slices) => {
+                    match collect_account_hourly_buckets(&collect_db, &account, LOOKBACK_DAYS) {
+                        Ok(account_hourly) => hourly.push((account.clone(), account_hourly)),
+                        Err(error) => errors.push(error.to_string()),
+                    }
+                    slices.push((account, account_slices));
+                }
                 Err(error) => errors.push(error.to_string()),
             }
         }
-        (slices, errors)
+        (slices, hourly, errors)
     })
     .await
     .map_err(|error| AppError::Message(format!("family slice query task failed: {error}")))?;
-    let (slices_by_account, collect_errors) = collected;
+    let (slices_by_account, hourly_by_account, collect_errors) = collected;
     report.errors.extend(collect_errors);
 
     for (account_key, slices) in slices_by_account {
+        let hourly_buckets = hourly_by_account
+            .iter()
+            .find(|(account, _)| account == &account_key)
+            .map(|(_, buckets)| buckets.clone())
+            .unwrap_or_default();
+        let hourly_buckets = if force_quota_sample {
+            hourly_buckets
+        } else {
+            filter_changed_hourly_buckets(&account_key, hourly_buckets, &state.last_reported_hourly)
+        };
+        let sent_hourly_fingerprints = hourly_buckets
+            .iter()
+            .map(|bucket| {
+                (
+                    hourly_key(&account_key, bucket.bucket_start),
+                    hourly_fingerprint(bucket),
+                )
+            })
+            .collect::<Vec<_>>();
         let slices = if force_quota_sample {
             slices
         } else {
@@ -1240,6 +1446,7 @@ pub async fn report_and_check_alerts(
             member_name: config.member_name.clone(),
             account_key: account_key.clone(),
             slices,
+            hourly_buckets,
             quota_snapshot: if Some(&account_key) == live_tracked.as_ref() {
                 quota_snapshot.clone()
             } else {
@@ -1249,6 +1456,7 @@ pub async fn report_and_check_alerts(
         match post_report(&config, &payload).await {
             Ok(response) => {
                 remember_reported_slices(&mut state, &account_key, sent_fingerprints);
+                remember_reported_hourly(&mut state, &account_key, sent_hourly_fingerprints);
                 report.accounts_reported += 1;
                 report.slices_reported += response.accepted_slices;
                 let alerts = evaluate_alerts(
@@ -1574,6 +1782,73 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn collect_hourly_buckets_splits_hours_and_excludes_other_accounts() -> Result<(), AppError> {
+        let db = Database::memory().unwrap();
+        let base = (now_secs() / 3600) * 3600;
+        {
+            let conn = lock_conn!(db.conn);
+            for (id, provider, session, at) in [
+                (
+                    "h1",
+                    "_agy_account:family@gmail.com",
+                    "same-session",
+                    base - 3600,
+                ),
+                ("h2", "_agy_account:family@gmail.com", "same-session", base),
+                (
+                    "h3",
+                    "_agy_account:personal@gmail.com",
+                    "same-session",
+                    base,
+                ),
+            ] {
+                conn.execute(
+                    "INSERT INTO proxy_request_logs (
+                        request_id, provider_id, app_type, model, input_tokens, output_tokens,
+                        cache_read_tokens, cache_creation_tokens, input_token_semantics,
+                        total_cost_usd, latency_ms, status_code, session_id, created_at, data_source
+                     ) VALUES (?1, ?2, 'agy', 'gemini', 100, 10, 0, 0, 2, '0.01', 100, 200, ?3, ?4, 'agy_session')",
+                    params![id, provider, session, at],
+                )
+                .unwrap();
+            }
+        }
+        let buckets = collect_account_hourly_buckets(&db, "family@gmail.com", 35).unwrap();
+        assert_eq!(buckets.len(), 2);
+        assert!(buckets.iter().all(|bucket| bucket.session_count == 1));
+        assert_eq!(
+            buckets
+                .iter()
+                .map(|bucket| bucket.bucket_start)
+                .collect::<HashSet<_>>()
+                .len(),
+            2
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn filter_changed_hourly_buckets_skips_unchanged() {
+        let account = "family@gmail.com";
+        let original = FamilyHourlyBucket {
+            bucket_start: 3600,
+            request_count: 2,
+            input_tokens: 100,
+            output_tokens: 20,
+            total_cost_usd: 0.1,
+            session_count: 1,
+            models: vec!["gemini".into()],
+            ..Default::default()
+        };
+        let mut changed = original.clone();
+        changed.total_cost_usd += 0.1;
+        let last = HashMap::from([(hourly_key(account, 3600), hourly_fingerprint(&original))]);
+        let filtered = filter_changed_hourly_buckets(account, vec![original, changed], &last);
+        assert_eq!(filtered.len(), 1);
+        assert!((filtered[0].total_cost_usd - 0.2).abs() < 0.0001);
+    }
+
     fn summary_with_mine(cost: f64, tokens: u64, share: f64, family_cost: f64) -> FamilySummary {
         let my_usage = FamilyMember {
             total_cost_usd: cost,
@@ -1666,6 +1941,8 @@ mod tests {
                 weekly_quota_tiers: vec![MemberWeeklyQuotaTier {
                     tier_name: "agy_gemini_weekly".into(),
                     account_used_pct: 0.5,
+                    baseline_used_pct: None,
+                    tracked_used_pct: None,
                     member_used_pct: 0.5,
                     member_share_pct: 100.0,
                     resets_at: Some("2026-12-10T10:00:00Z".into()),

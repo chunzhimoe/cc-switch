@@ -40,9 +40,39 @@ export interface FamilyTotals {
   quotaDeltaWeeklyPct: number;
 }
 
+export interface TimelineMemberUsage {
+  memberId: string;
+  memberName: string;
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  sessionCount: number;
+  models: string[];
+}
+
+export interface SummaryTimelineBucket {
+  bucketStart: number;
+  bucketEnd: number;
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  members: TimelineMemberUsage[];
+  source: "hourly" | "slices_fallback" | string;
+}
+
+export interface RangeQuotaDeltaTier {
+  tierName: string;
+  startUsedPct: number;
+  endUsedPct: number;
+  deltaPct: number;
+  resetsAt: string | null;
+}
+
 export interface MemberWeeklyQuotaTier {
   tierName: string;
   accountUsedPct: number;
+  baselineUsedPct?: number;
+  trackedUsedPct?: number;
   memberUsedPct: number;
   memberSharePct: number;
   resetsAt: string | null;
@@ -92,7 +122,17 @@ export interface FamilySummary {
   familyName: string;
   accountKey: string;
   accounts: string[];
-  range: "current_week" | "today" | "7d" | "30d" | "all" | string;
+  range:
+    | "current_week"
+    | "1h"
+    | "5h"
+    | "24h"
+    | "today"
+    | "7d"
+    | "30d"
+    | "all"
+    | "custom"
+    | string;
   windowStart: number | null;
   windowEnd: number | null;
   generatedAt: number;
@@ -101,6 +141,8 @@ export interface FamilySummary {
   myUsage: FamilyMember | null;
   sessions: FamilySession[];
   latestQuota: FamilyLatestQuota | null;
+  timeline?: SummaryTimelineBucket[];
+  rangeQuotaDelta?: RangeQuotaDeltaTier[];
 }
 
 export interface AgyFamilyAlert {
@@ -175,8 +217,16 @@ export const agyFamilyApi = {
     accountKey?: string,
     range?: string,
     scope?: string,
+    startAt?: number,
+    endAt?: number,
   ): Promise<FamilySummary> {
-    return invoke("fetch_agy_family_summary", { accountKey, range, scope });
+    return invoke("fetch_agy_family_summary", {
+      accountKey,
+      range,
+      scope,
+      startAt,
+      endAt,
+    });
   },
 
   testConnection(serverUrl: string, apiKey: string): Promise<string> {

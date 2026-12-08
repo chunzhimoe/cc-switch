@@ -2983,7 +2983,10 @@
         "7d": "Last 7 days",
         "30d": "Last 30 days",
         "all": "All",
-        "currentWeek": "Current reset cycle"
+        "currentWeek": "Current reset cycle",
+        "5h": "Last 5 hours",
+        "24h": "Last 24 hours",
+        "custom": "Custom range"
       },
       "actions": {
         "syncNow": "Sample and report now",
@@ -3085,7 +3088,30 @@
         "thirdPartyFiveHour": "Claude/GPT 5-hour",
         "thirdPartyWeekly": "Claude/GPT weekly"
       },
-      "windowRange": "Current week window: {{start}} ~ {{end}}"
+      "windowRange": "Current week window: {{start}} ~ {{end}}",
+      "customRange": {
+        "query": "Query",
+        "presets": {
+          "1h": "Past hour",
+          "3h": "Past 3 hours",
+          "5h": "Past 5 hours",
+          "today": "Today",
+          "yesterday": "Yesterday"
+        }
+      },
+      "baselineNote": "Usage existed before tracking this cycle; personal quota is allocated only from newly tracked usage.",
+      "timeline": {
+        "title": "Hourly activity",
+        "empty": "No hourly activity in this range",
+        "fallback": "session estimate"
+      }
+    },
+    "agyAccountBar": {
+      "title": "Antigravity account",
+      "all": "All accounts",
+      "current": "current",
+      "legacy": "Legacy unassigned",
+      "selectAccountForQuota": "Select a specific account to view its individual quota"
     }
   },
   "usageScript": {

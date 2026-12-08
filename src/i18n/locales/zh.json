@@ -2983,7 +2983,10 @@
         "7d": "近 7 天",
         "30d": "近 30 天",
         "all": "全部",
-        "currentWeek": "本重置周期"
+        "currentWeek": "本重置周期",
+        "5h": "近 5 小时",
+        "24h": "近 24 小时",
+        "custom": "自定义时段"
       },
       "actions": {
         "syncNow": "立即采样并上报",
@@ -3085,7 +3088,30 @@
         "thirdPartyFiveHour": "Claude/GPT 5 小时",
         "thirdPartyWeekly": "Claude/GPT 每周"
       },
-      "windowRange": "当前周窗口：{{start}} ~ {{end}}"
+      "windowRange": "当前周窗口：{{start}} ~ {{end}}",
+      "customRange": {
+        "query": "查询",
+        "presets": {
+          "1h": "过去 1 小时",
+          "3h": "过去 3 小时",
+          "5h": "过去 5 小时",
+          "today": "今天",
+          "yesterday": "昨天"
+        }
+      },
+      "baselineNote": "本周期接入前已有用量；个人额度仅按接入后的新增消耗分摊。",
+      "timeline": {
+        "title": "时段活跃分布",
+        "empty": "当前范围暂无时段活跃记录",
+        "fallback": "会话推算"
+      }
+    },
+    "agyAccountBar": {
+      "title": "Antigravity 账号",
+      "all": "全部账号",
+      "current": "当前",
+      "legacy": "历史未区分",
+      "selectAccountForQuota": "选择具体账号以查看该账号独立额度"
     }
   },
   "usageScript": {

@@ -79,12 +79,16 @@ pub async fn fetch_agy_family_summary(
     account_key: Option<String>,
     range: Option<String>,
     scope: Option<String>,
+    start_at: Option<i64>,
+    end_at: Option<i64>,
 ) -> Result<FamilySummary, String> {
     agy_family::fetch_summary(
         &state.db,
         account_key,
         range.as_deref().unwrap_or("current_week"),
         scope.as_deref(),
+        start_at,
+        end_at,
     )
     .await
     .map_err(|error| error.to_string())

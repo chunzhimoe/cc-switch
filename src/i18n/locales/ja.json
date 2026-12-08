@@ -2983,7 +2983,10 @@
         "7d": "過去 7 日",
         "30d": "過去 30 日",
         "all": "すべて",
-        "currentWeek": "現在のリセット周期"
+        "currentWeek": "現在のリセット周期",
+        "5h": "過去 5 時間",
+        "24h": "過去 24 時間",
+        "custom": "カスタム期間"
       },
       "actions": {
         "syncNow": "今すぐサンプリングして報告",
@@ -3085,7 +3088,30 @@
         "thirdPartyFiveHour": "Claude/GPT 5時間",
         "thirdPartyWeekly": "Claude/GPT 週次"
       },
-      "windowRange": "現在の週ウィンドウ: {{start}} ~ {{end}}"
+      "windowRange": "現在の週ウィンドウ: {{start}} ~ {{end}}",
+      "customRange": {
+        "query": "検索",
+        "presets": {
+          "1h": "過去 1 時間",
+          "3h": "過去 3 時間",
+          "5h": "過去 5 時間",
+          "today": "今日",
+          "yesterday": "昨日"
+        }
+      },
+      "baselineNote": "この周期の追跡開始前に使用量がありました。個人枠は追跡開始後の増分のみで按分します。",
+      "timeline": {
+        "title": "時間帯別アクティビティ",
+        "empty": "この範囲には時間帯別の記録がありません",
+        "fallback": "セッション推定"
+      }
+    },
+    "agyAccountBar": {
+      "title": "Antigravity アカウント",
+      "all": "すべてのアカウント",
+      "current": "現在",
+      "legacy": "過去の未区別分",
+      "selectAccountForQuota": "個別の quota を表示するアカウントを選択してください"
     }
   },
   "usageScript": {

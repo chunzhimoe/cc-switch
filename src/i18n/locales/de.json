@@ -2963,7 +2963,10 @@
         "7d": "Letzte 7 Tage",
         "30d": "Letzte 30 Tage",
         "all": "Alle",
-        "currentWeek": "Aktueller Reset-Zyklus"
+        "currentWeek": "Aktueller Reset-Zyklus",
+        "5h": "Letzte 5 Std.",
+        "24h": "Letzte 24 Std.",
+        "custom": "Benutzerdefiniert"
       },
       "actions": {
         "syncNow": "Jetzt erfassen und melden",
@@ -3065,7 +3068,30 @@
         "thirdPartyFiveHour": "Claude/GPT 5 Stunden",
         "thirdPartyWeekly": "Claude/GPT wöchentlich"
       },
-      "windowRange": "Aktuelles Wochenfenster: {{start}} ~ {{end}}"
+      "windowRange": "Aktuelles Wochenfenster: {{start}} ~ {{end}}",
+      "customRange": {
+        "query": "Abfragen",
+        "presets": {
+          "1h": "Letzte Stunde",
+          "3h": "Letzte 3 Std.",
+          "5h": "Letzte 5 Std.",
+          "today": "Heute",
+          "yesterday": "Gestern"
+        }
+      },
+      "baselineNote": "Vor Tracking-Beginn war bereits Nutzung vorhanden; persönliche Quote wird nur aus neu erfasster Nutzung verteilt.",
+      "timeline": {
+        "title": "Aktivität pro Stunde",
+        "empty": "Keine stündliche Aktivität in diesem Zeitraum",
+        "fallback": "Sitzungsschätzung"
+      }
+    },
+    "agyAccountBar": {
+      "title": "Antigravity-Konto",
+      "all": "Alle Konten",
+      "current": "aktuell",
+      "legacy": "Historisch nicht zugeordnet",
+      "selectAccountForQuota": "Wähle ein Konto, um dessen individuelle Quote zu sehen"
     }
   },
   "usageScript": {

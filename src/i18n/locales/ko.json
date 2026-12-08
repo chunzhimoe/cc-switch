@@ -2963,7 +2963,10 @@
         "7d": "최근 7일",
         "30d": "최근 30일",
         "all": "전체",
-        "currentWeek": "현재 재설정 주기"
+        "currentWeek": "현재 재설정 주기",
+        "5h": "최근 5시간",
+        "24h": "최근 24시간",
+        "custom": "사용자 지정 기간"
       },
       "actions": {
         "syncNow": "지금 샘플링하고 보고",
@@ -3065,7 +3068,30 @@
         "thirdPartyFiveHour": "Claude/GPT 5시간",
         "thirdPartyWeekly": "Claude/GPT 주간"
       },
-      "windowRange": "현재 주간 창: {{start}} ~ {{end}}"
+      "windowRange": "현재 주간 창: {{start}} ~ {{end}}",
+      "customRange": {
+        "query": "조회",
+        "presets": {
+          "1h": "지난 1시간",
+          "3h": "지난 3시간",
+          "5h": "지난 5시간",
+          "today": "오늘",
+          "yesterday": "어제"
+        }
+      },
+      "baselineNote": "이번 주기 추적 전 사용량이 있었습니다. 개인 한도는 추적 후 증가분만 배분합니다.",
+      "timeline": {
+        "title": "시간대별 활동",
+        "empty": "이 범위에 시간대별 활동 기록이 없습니다",
+        "fallback": "세션 추정"
+      }
+    },
+    "agyAccountBar": {
+      "title": "Antigravity 계정",
+      "all": "모든 계정",
+      "current": "현재",
+      "legacy": "기존 미구분",
+      "selectAccountForQuota": "개별 할당량을 보려면 특정 계정을 선택하세요"
     }
   },
   "usageScript": {
