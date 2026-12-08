@@ -3023,6 +3023,7 @@
         "memberName": "Mein Mitgliedsname",
         "memberId": "Meine Mitglieds-ID",
         "reportInterval": "Meldeintervall (Sekunden)",
+        "reportIntervalHint": "Wählen Sie eine Vorgabe oder geben Sie eigene Sekunden (60–86400) ein. Die Hintergrund-Synchronisation lädt nur geänderte Sitzungen hoch, um innerhalb der D1-Schreiblimits zu bleiben.",
         "sampleQuota": "/usage beim Synchronisieren erfassen",
         "trackedAccounts": "Gemeldete Antigravity-Konten",
         "trackedHint": "Nur ausgewählte Konten werden gemeldet. Andere Antigravity-Konten auf diesem Computer werden niemals einbezogen.",

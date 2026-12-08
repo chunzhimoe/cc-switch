@@ -3023,6 +3023,7 @@
         "memberName": "내 구성원 이름",
         "memberId": "내 구성원 ID",
         "reportInterval": "보고 간격(초)",
+        "reportIntervalHint": "프리셋을 선택하거나 사용자 지정 초(60–86400)를 입력하세요. 백그라운드 동기화는 변경된 세션만 업로드하여 D1 쓰기 한도 내에 유지합니다.",
         "sampleQuota": "동기화할 때 /usage 자동 샘플링",
         "trackedAccounts": "보고할 Antigravity 계정",
         "trackedHint": "선택한 계정만 보고됩니다. 이 컴퓨터의 다른 Antigravity 계정은 섞이지 않습니다.",

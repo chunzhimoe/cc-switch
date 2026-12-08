@@ -47,6 +47,14 @@ import { settingsCardClass, settingsGroupTitleClass } from "./settingsStyles";
 type FamilyRange = "today" | "7d" | "30d" | "all";
 type SessionScope = "mine" | "all";
 
+const REPORT_INTERVAL_PRESETS = [
+  { seconds: 300, label: "5m" },
+  { seconds: 900, label: "15m" },
+  { seconds: 1800, label: "30m" },
+  { seconds: 3600, label: "1h" },
+  { seconds: 7200, label: "2h" },
+];
+
 interface AgyFamilySheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -701,15 +709,45 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                       <Input
                         type="number"
                         min={60}
-                        max={3600}
-                        value={draft.reportIntervalSecs}
+                        max={86400}
+                        value={draft.reportIntervalSecs || ""}
                         onChange={(event) =>
                           updateDraft({
-                            reportIntervalSecs:
-                              Number(event.target.value) || 300,
+                            reportIntervalSecs: Math.max(
+                              0,
+                              Math.floor(Number(event.target.value) || 0),
+                            ),
                           })
                         }
                       />
+                      <div className="flex flex-wrap gap-1.5">
+                        {REPORT_INTERVAL_PRESETS.map((preset) => (
+                          <Button
+                            key={preset.seconds}
+                            type="button"
+                            size="compact"
+                            variant="neutral"
+                            aria-pressed={
+                              draft.reportIntervalSecs === preset.seconds
+                            }
+                            className={cn(
+                              "px-2.5",
+                              draft.reportIntervalSecs === preset.seconds &&
+                                "border-fg-1 bg-selected font-semibold",
+                            )}
+                            onClick={() =>
+                              updateDraft({
+                                reportIntervalSecs: preset.seconds,
+                              })
+                            }
+                          >
+                            {preset.label}
+                          </Button>
+                        ))}
+                      </div>
+                      <p className="m-0 text-caption text-fg-2">
+                        {t("usage.agyFamily.config.reportIntervalHint")}
+                      </p>
                     </Field>
                     <SwitchRow
                       label={t("usage.agyFamily.config.sampleQuota")}

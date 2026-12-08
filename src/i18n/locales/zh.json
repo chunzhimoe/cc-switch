@@ -3043,6 +3043,7 @@
         "memberName": "我的成员名称",
         "memberId": "我的成员 ID",
         "reportInterval": "上报间隔（秒）",
+        "reportIntervalHint": "可选择预设或输入自定义秒数（60–86400）。后台同步只上传发生变化的会话，以保持在 D1 写入限额以内。",
         "sampleQuota": "同步时自动采样 /usage",
         "trackedAccounts": "上报的 Antigravity 账号",
         "trackedHint": "只有勾选的账号会被上报，本机其它 Antigravity 账号不会混入。",

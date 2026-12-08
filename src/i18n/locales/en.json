@@ -3043,6 +3043,7 @@
         "memberName": "My member name",
         "memberId": "My member ID",
         "reportInterval": "Report interval (seconds)",
+        "reportIntervalHint": "Choose a preset or enter custom seconds (60–86400). Background sync uploads only changed sessions to stay well within D1 write limits.",
         "sampleQuota": "Sample /usage when syncing",
         "trackedAccounts": "Tracked Antigravity accounts",
         "trackedHint": "Only checked accounts are reported. Other Antigravity accounts on this computer are never mixed in.",

@@ -2952,6 +2952,7 @@
         "memberName": "Üye adım",
         "memberId": "Üye kimliğim",
         "reportInterval": "Raporlama aralığı (saniye)",
+        "reportIntervalHint": "Bir hazır ayar seçin veya özel saniye girin (60–86400). Arka plan eşitlemesi D1 yazma sınırları içinde kalmak için yalnızca değişen oturumları yükler.",
         "sampleQuota": "Eşitlerken /usage örnekle",
         "trackedAccounts": "Bildirilen Antigravity hesapları",
         "trackedHint": "Yalnızca işaretlenen hesaplar bildirilir. Bu bilgisayardaki diğer Antigravity hesapları asla karışmaz.",

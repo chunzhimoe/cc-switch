@@ -17,6 +17,7 @@ const CONFIG_KEY: &str = "agy_family_config_v1";
 const STATE_KEY: &str = "agy_family_quota_state_v1";
 const LOOKBACK_DAYS: i64 = 35;
 const MAX_SLICES_PER_ACCOUNT: i64 = 400;
+const MAX_REPORTED_SLICE_KEYS_PER_ACCOUNT: usize = 2000;
 const QUOTA_SAMPLE_STALE_SECS: i64 = 15 * 60;
 const HTTP_TIMEOUT_SECS: u64 = 15;
 pub const EVENT_AGY_FAMILY_ALERT: &str = "agy-family-alert";
@@ -116,7 +117,7 @@ impl AgyFamilyConfig {
             .filter(|account| seen.insert(account.clone()))
             .collect();
         self.tracked_accounts.sort();
-        self.report_interval_secs = self.report_interval_secs.clamp(60, 3600);
+        self.report_interval_secs = self.report_interval_secs.clamp(60, 86400);
         self.alert_cooldown_mins = self.alert_cooldown_mins.clamp(1, 1440);
         self
     }
@@ -153,6 +154,8 @@ pub struct AgyFamilyQuotaState {
     pub session_tokens_seen: HashMap<String, u64>,
     pub session_quota_deltas: HashMap<String, HashMap<String, f64>>,
     pub last_alert_fired_at: HashMap<String, i64>,
+    #[serde(default)]
+    pub last_reported_slices: HashMap<String, String>,
     pub last_report_at: Option<i64>,
     pub last_report_error: Option<String>,
     pub last_quota_sample_at: Option<i64>,
@@ -446,6 +449,62 @@ fn session_seen_key(account_key: &str, session_id: &str) -> String {
 
 fn session_delta_key(account_key: &str, date_utc: &str, session_id: &str) -> String {
     format!("{account_key}\u{1f}{date_utc}\u{1f}{session_id}")
+}
+
+fn slice_fingerprint(slice: &FamilyUsageSlice) -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{:.6}|{:.2}|{:.2}|{}",
+        slice.request_count,
+        slice.input_tokens,
+        slice.output_tokens,
+        slice.cache_read_tokens,
+        slice.cache_creation_tokens,
+        slice.total_cost_usd,
+        slice.quota_delta_5h_pct,
+        slice.quota_delta_weekly_pct,
+        slice.model,
+    )
+}
+
+fn filter_changed_slices(
+    account_key: &str,
+    slices: Vec<FamilyUsageSlice>,
+    last_reported: &HashMap<String, String>,
+) -> Vec<FamilyUsageSlice> {
+    slices
+        .into_iter()
+        .filter(|slice| {
+            let key = session_delta_key(account_key, &slice.date_utc, &slice.session_id);
+            last_reported
+                .get(&key)
+                .is_none_or(|previous| previous != &slice_fingerprint(slice))
+        })
+        .collect()
+}
+
+fn remember_reported_slices(
+    state: &mut AgyFamilyQuotaState,
+    account_key: &str,
+    fingerprints: Vec<(String, String)>,
+) {
+    for (key, fingerprint) in fingerprints {
+        state.last_reported_slices.insert(key, fingerprint);
+    }
+    let prefix = format!("{account_key}\u{1f}");
+    let mut keys = state
+        .last_reported_slices
+        .keys()
+        .filter(|key| key.starts_with(&prefix))
+        .cloned()
+        .collect::<Vec<_>>();
+    if keys.len() <= MAX_REPORTED_SLICE_KEYS_PER_ACCOUNT {
+        return;
+    }
+    keys.sort_unstable();
+    let remove_count = keys.len() - MAX_REPORTED_SLICE_KEYS_PER_ACCOUNT;
+    for key in keys.into_iter().take(remove_count) {
+        state.last_reported_slices.remove(&key);
+    }
 }
 
 fn summarize_session_deltas(map: &HashMap<String, f64>) -> (f64, f64) {
@@ -1009,6 +1068,20 @@ pub async fn report_and_check_alerts(
     report.errors.extend(collect_errors);
 
     for (account_key, slices) in slices_by_account {
+        let slices = if force_quota_sample {
+            slices
+        } else {
+            filter_changed_slices(&account_key, slices, &state.last_reported_slices)
+        };
+        let sent_fingerprints = slices
+            .iter()
+            .map(|slice| {
+                (
+                    session_delta_key(&account_key, &slice.date_utc, &slice.session_id),
+                    slice_fingerprint(slice),
+                )
+            })
+            .collect::<Vec<_>>();
         let payload = FamilyReportPayload {
             member_id: config.member_id.clone(),
             member_name: config.member_name.clone(),
@@ -1022,6 +1095,7 @@ pub async fn report_and_check_alerts(
         };
         match post_report(&config, &payload).await {
             Ok(response) => {
+                remember_reported_slices(&mut state, &account_key, sent_fingerprints);
                 report.accounts_reported += 1;
                 report.slices_reported += response.accepted_slices;
                 let alerts = evaluate_alerts(
@@ -1228,6 +1302,77 @@ mod tests {
         attribute_quota_delta(&mut state, "family", "d", &tokens(&[("s", 200)]), &q1, 200);
         let key = session_delta_key("family", "d", "s");
         assert!((state.session_quota_deltas[&key]["agy_gemini_weekly"] - 4.0).abs() < 0.0001);
+    }
+
+    fn test_slice(session_id: &str) -> FamilyUsageSlice {
+        FamilyUsageSlice {
+            date_utc: "2026-12-07".into(),
+            session_id: session_id.into(),
+            model: "gemini".into(),
+            request_count: 2,
+            input_tokens: 100,
+            output_tokens: 20,
+            cache_read_tokens: 30,
+            cache_creation_tokens: 10,
+            total_cost_usd: 0.1234567,
+            quota_delta_5h_pct: 1.234,
+            quota_delta_weekly_pct: 2.345,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn report_interval_clamps_between_60_and_86400() {
+        for (input, expected) in [(10, 60), (1800, 1800), (999999, 86400)] {
+            let config = AgyFamilyConfig {
+                report_interval_secs: input,
+                ..Default::default()
+            }
+            .normalized();
+            assert_eq!(config.report_interval_secs, expected);
+        }
+    }
+
+    #[test]
+    fn filter_changed_slices_skips_unchanged_and_keeps_modified() {
+        let account = "family@gmail.com";
+        let unchanged = test_slice("unchanged");
+        let token_original = test_slice("token");
+        let cost_original = test_slice("cost");
+        let quota_original = test_slice("quota");
+        let baseline = [
+            unchanged.clone(),
+            token_original.clone(),
+            cost_original.clone(),
+            quota_original.clone(),
+        ];
+        let last_reported = baseline
+            .iter()
+            .map(|slice| {
+                (
+                    session_delta_key(account, &slice.date_utc, &slice.session_id),
+                    slice_fingerprint(slice),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+
+        let mut token_changed = token_original;
+        token_changed.input_tokens += 1;
+        let mut cost_changed = cost_original;
+        cost_changed.total_cost_usd += 0.000001;
+        let mut quota_changed = quota_original;
+        quota_changed.quota_delta_weekly_pct += 0.1;
+
+        let filtered = filter_changed_slices(
+            account,
+            vec![unchanged, token_changed, cost_changed, quota_changed],
+            &last_reported,
+        );
+        let session_ids = filtered
+            .iter()
+            .map(|slice| slice.session_id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(session_ids, vec!["token", "cost", "quota"]);
     }
 
     #[test]

@@ -3043,6 +3043,7 @@
         "memberName": "自分のメンバー名",
         "memberId": "自分のメンバー ID",
         "reportInterval": "報告間隔（秒）",
+        "reportIntervalHint": "プリセットを選ぶか、秒数（60–86400）を入力できます。バックグラウンド同期では変更されたセッションのみをアップロードし、D1 書き込み上限内に抑えます。",
         "sampleQuota": "同期時に /usage を自動サンプリング",
         "trackedAccounts": "報告する Antigravity アカウント",
         "trackedHint": "チェックしたアカウントだけが報告されます。このコンピューター上の他の Antigravity アカウントが混ざることはありません。",
