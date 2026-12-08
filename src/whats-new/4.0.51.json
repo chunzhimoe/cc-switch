@@ -1,0 +1,26 @@
+{
+  "version": "4.0.51",
+  "items": [
+    {
+      "type": "new",
+      "zh": "家庭组新增「个人本周额度上限」，跟随 Google 重置周期分摊并提醒停用",
+      "zh-TW": "家庭組新增「個人本週額度上限」，跟隨 Google 重置週期分攤並提醒停用",
+      "en": "Family groups add a personal weekly quota cap aligned to Google resets",
+      "ja": "家族グループに Google リセット周期連動の個人週次上限を追加"
+    },
+    {
+      "type": "improve",
+      "zh": "家庭组到达限额时在后台也会发系统通知并唤起弹窗提醒",
+      "zh-TW": "家庭組到達限額時在背景也會發系統通知並喚起彈窗提醒",
+      "en": "Family quota-limit alerts now use system notifications and pop up from background",
+      "ja": "家族枠の上限到達時にバックグラウンドでもシステム通知とポップアップを表示"
+    },
+    {
+      "type": "fix",
+      "zh": "补齐缺失的 Windsurf 应用图标",
+      "zh-TW": "補齊缺失的 Windsurf 應用圖示",
+      "en": "Add the missing Windsurf app icon",
+      "ja": "不足していた Windsurf アプリアイコンを追加"
+    }
+  ]
+}
