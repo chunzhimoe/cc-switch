@@ -50,3 +50,6 @@ CREATE TABLE IF NOT EXISTS usage_hourly (
   PRIMARY KEY (member_id, account_key, bucket_start)
 );
 CREATE INDEX IF NOT EXISTS idx_usage_hourly_account_bucket ON usage_hourly(account_key, bucket_start);
+CREATE INDEX IF NOT EXISTS idx_usage_slices_last_seen ON usage_slices(last_seen_at DESC);
+CREATE INDEX IF NOT EXISTS idx_quota_snapshots_time ON quota_snapshots(captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_usage_hourly_bucket ON usage_hourly(bucket_start);

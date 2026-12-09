@@ -1,20 +1,24 @@
-interface FamilyD1PreparedStatement {
+export interface FamilyD1PreparedStatement {
   bind(...values: unknown[]): FamilyD1PreparedStatement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
   all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
   run(): Promise<unknown>;
 }
 
-interface FamilyD1Database {
+export interface FamilyD1Database {
   prepare(query: string): FamilyD1PreparedStatement;
   batch(statements: FamilyD1PreparedStatement[]): Promise<unknown[]>;
 }
 
 export interface Env {
-  DB: FamilyD1Database;
+  DB?: FamilyD1Database;
   FAMILY_API_KEY?: string;
   FAMILY_NAME?: string;
+  UPSTREAM_URL?: string;
+  PROXY_SECRET?: string;
 }
+
+type DbEnv = Env & { DB: FamilyD1Database };
 
 type SummaryRange =
   | "current_week"
@@ -342,7 +346,7 @@ function totalTokensOf(row: {
   );
 }
 
-async function listAccounts(env: Env): Promise<string[]> {
+async function listAccounts(env: DbEnv): Promise<string[]> {
   const result = await env.DB.prepare(
     `SELECT account_key FROM usage_slices
      UNION
@@ -445,7 +449,7 @@ function sanitizeHourlyBucket(
 }
 
 function upsertHourlyStatement(
-  env: Env,
+  env: DbEnv,
   bucket: HourlyBucketInput,
   updatedAt: number,
 ): FamilyD1PreparedStatement {
@@ -484,7 +488,7 @@ function upsertHourlyStatement(
 }
 
 function upsertSliceStatement(
-  env: Env,
+  env: DbEnv,
   slice: UsageSliceInput,
   updatedAt: number,
 ): FamilyD1PreparedStatement {
@@ -566,7 +570,7 @@ function currentCycleCutoffForAccount(
 }
 
 async function pruneExpiredCycleData(
-  env: Env,
+  env: DbEnv,
   accountKey: string,
   cycleCutoff: number,
 ): Promise<void> {
@@ -605,7 +609,7 @@ async function pruneExpiredCycleData(
 }
 
 async function storeQuotaSnapshot(
-  env: Env,
+  env: DbEnv,
   memberId: string,
   memberName: string,
   accountKey: string,
@@ -663,7 +667,7 @@ async function storeQuotaSnapshot(
   }
 }
 
-async function handleReport(request: Request, env: Env): Promise<Response> {
+async function handleReport(request: Request, env: DbEnv): Promise<Response> {
   let payload: Record<string, unknown>;
   try {
     payload = (await request.json()) as Record<string, unknown>;
@@ -921,7 +925,7 @@ function timelineFromActivity(
 }
 
 async function loadTimelineActivity(
-  env: Env,
+  env: DbEnv,
   effectiveAccountKey: string,
   tlMinBucket: number,
   tlMaxTs: number,
@@ -1137,7 +1141,7 @@ function parseSnapshotRow(
 }
 
 async function loadSnapshotAt(
-  env: Env,
+  env: DbEnv,
   effectiveAccountKey: string,
   whereTime: string,
   timeParams: number[],
@@ -1162,7 +1166,7 @@ async function loadSnapshotAt(
 }
 
 async function computeRangeQuotaDelta(
-  env: Env,
+  env: DbEnv,
   effectiveAccountKey: string,
   windowStart: number,
   windowEnd: number,
@@ -1218,7 +1222,7 @@ async function computeRangeQuotaDelta(
 }
 
 async function loadLatestQuota(
-  env: Env,
+  env: DbEnv,
   effectiveAccountKey: string,
 ): Promise<LatestQuota | null> {
   const quotaParams: string[] = [];
@@ -1263,7 +1267,7 @@ async function loadLatestQuota(
 }
 
 async function buildSummary(
-  env: Env,
+  env: DbEnv,
   requestedAccountKey: string,
   range: SummaryRange,
   memberId?: string,
@@ -1734,7 +1738,7 @@ async function buildSummary(
   };
 }
 
-async function handleSummary(request: Request, env: Env): Promise<Response> {
+async function handleSummary(request: Request, env: DbEnv): Promise<Response> {
   const url = new URL(request.url);
   const range = validRange(url.searchParams.get("range"));
   const rawAccount = url.searchParams.get("accountKey");
@@ -1760,7 +1764,7 @@ async function handleSummary(request: Request, env: Env): Promise<Response> {
   return json(summary);
 }
 
-async function handleApi(request: Request, env: Env): Promise<Response> {
+async function handleApi(request: Request, env: DbEnv): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -2486,12 +2490,85 @@ const HTML = `<!doctype html>
 </body>
 </html>`;
 
+function timingSafeEqual(left: string, right: string): boolean {
+  return constantTimeEqual(left, right);
+}
+
+async function proxyToUpstream(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+  try {
+    const target = new URL(url.pathname + url.search, env.UPSTREAM_URL?.trim());
+    const headers = new Headers();
+    for (const name of ["authorization", "content-type", "accept"]) {
+      const value = request.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    if (env.PROXY_SECRET?.trim()) {
+      headers.set("x-proxy-secret", env.PROXY_SECRET.trim());
+    }
+    const body =
+      request.method === "GET" || request.method === "HEAD"
+        ? undefined
+        : await request.arrayBuffer();
+    const upstream = await fetch(target, {
+      method: request.method,
+      headers,
+      body,
+      redirect: "manual",
+    });
+    const responseHeaders = new Headers(upstream.headers);
+    for (const name of [
+      "transfer-encoding",
+      "connection",
+      "keep-alive",
+      "content-encoding",
+      "content-length",
+    ]) {
+      responseHeaders.delete(name);
+    }
+    responseHeaders.set("Cache-Control", "no-store");
+    if (url.pathname.startsWith("/api/")) {
+      for (const [name, value] of Object.entries(CORS_HEADERS))
+        responseHeaders.set(name, value);
+    }
+    return new Response(upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders,
+    });
+  } catch (error) {
+    console.error("upstream proxy request failed", error);
+    return json({ error: "upstream_unavailable" }, 502);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     try {
+      if (env.UPSTREAM_URL?.trim()) {
+        return await proxyToUpstream(request, env);
+      }
+      const proxySecret = env.PROXY_SECRET?.trim() || "";
+      const healthCheck =
+        url.pathname === "/api/health" && request.method === "GET";
+      if (
+        proxySecret &&
+        request.method !== "OPTIONS" &&
+        !healthCheck &&
+        !timingSafeEqual(
+          request.headers.get("x-proxy-secret") || "",
+          proxySecret,
+        )
+      ) {
+        return json({ error: "forbidden" }, 403);
+      }
       if (url.pathname.startsWith("/api/")) {
-        return await handleApi(request, env);
+        if (!env.DB) return json({ error: "database_not_configured" }, 500);
+        return await handleApi(request, { ...env, DB: env.DB });
       }
       if (url.pathname === "/" && request.method === "GET") {
         return new Response(HTML, {
@@ -2504,6 +2581,9 @@ export default {
       return new Response("Not found", { status: 404 });
     } catch (error) {
       console.error("agy-family-usage request failed", error);
+      if (String(error).includes("exceeded D1's free tier")) {
+        return json({ error: "d1_daily_read_limit_exceeded" }, 429);
+      }
       return json({ error: "internal_error" }, 500);
     }
   },
