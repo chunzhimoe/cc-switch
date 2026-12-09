@@ -84,6 +84,7 @@ interface SummaryTimelineBucket {
 
 interface UsageActivityRow {
   memberId: string;
+  accountKey: string;
   memberName: string;
   bucketStart: number;
   requestCount: number;
@@ -139,6 +140,7 @@ interface MemberWeeklyQuotaTier {
 interface SummaryMember extends FamilyTotals {
   memberId: string;
   memberName: string;
+  accountKeys: string[];
   costSharePct: number;
   tokenSharePct: number;
   sessionCount: number;
@@ -164,8 +166,29 @@ interface SummarySession {
 interface LatestQuota {
   capturedAt: number;
   reportedBy: string;
+  accountKey: string;
   minRemainingPct: number | null;
   tiers: QuotaTierInput[];
+}
+
+interface UltraCycleTierSummary {
+  tierName: string;
+  accountUsedPct: number;
+  remainingPct: number;
+  baselineUsedPct: number;
+  trackedUsedPct: number;
+  resetsAt: string | null;
+  windowStart: number | null;
+  windowEnd: number | null;
+}
+
+interface UltraOverview {
+  activeMemberCount: number;
+  reportedAccountCount: number;
+  latestReportedBy: string | null;
+  latestReportedAt: number | null;
+  latestReportedAccount: string | null;
+  cycleTiers: UltraCycleTierSummary[];
 }
 
 interface SummaryResponse {
@@ -183,6 +206,7 @@ interface SummaryResponse {
   latestQuota: LatestQuota | null;
   timeline: SummaryTimelineBucket[];
   rangeQuotaDelta?: RangeQuotaDeltaTier[];
+  ultraOverview: UltraOverview;
 }
 
 const DEFAULT_FAMILY_NAME = "Google AI Ultra 家庭组";
@@ -521,7 +545,9 @@ function sanitizeQuotaTiers(value: unknown): QuotaTierInput[] {
       utilization: clampPct(raw.utilization),
       remainingPct: clampPct(raw.remainingPct),
       resetsAt:
-        typeof raw.resetsAt === "string" && raw.resetsAt
+        typeof raw.resetsAt === "string" &&
+        raw.resetsAt &&
+        Date.parse(raw.resetsAt) / 1000 > 946_684_800
           ? raw.resetsAt.slice(0, 80)
           : null,
     });
@@ -590,7 +616,7 @@ async function storeQuotaSnapshot(
   const raw = snapshot as Record<string, unknown>;
   const tiers = sanitizeQuotaTiers(raw.tiers);
   if (tiers.length === 0) return;
-  const capturedAt = clampInteger(raw.capturedAt) || nowSeconds();
+  const capturedAt = nowSeconds();
   const tiersJson = JSON.stringify(tiers);
   const latest = await env.DB.prepare(
     `SELECT captured_at, tiers_json FROM quota_snapshots
@@ -710,9 +736,9 @@ async function handleReport(request: Request, env: Env): Promise<Response> {
   }
 
   const [todaySummary, weeklySummary, currentWeekSummary] = await Promise.all([
-    buildSummary(env, accountKey, "today", memberId, "all"),
-    buildSummary(env, accountKey, "7d", memberId, "all"),
-    buildSummary(env, accountKey, "current_week", memberId, "all"),
+    buildSummary(env, "all", "today", memberId, "all"),
+    buildSummary(env, "all", "7d", memberId, "all"),
+    buildSummary(env, "all", "current_week", memberId, "all"),
   ]);
   return json({
     ok: true,
@@ -937,7 +963,8 @@ async function loadTimelineActivity(
        COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
        COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
        COALESCE(SUM(session_count), 0) AS session_count,
-       GROUP_CONCAT(models_json, char(31)) AS models_jsons
+       GROUP_CONCAT(models_json, char(31)) AS models_jsons,
+       GROUP_CONCAT(DISTINCT account_key) AS account_keys
      FROM usage_hourly
      ${hourlyClause}
      GROUP BY bucket_start, member_id
@@ -947,6 +974,7 @@ async function loadTimelineActivity(
     .all<Record<string, unknown>>();
   const rows: UsageActivityRow[] = (hourlyRows.results || []).map((row) => ({
     memberId: String(row.member_id || ""),
+    accountKey: String(row.account_keys || "").split(",")[0] || "",
     memberName: String(row.member_name || row.member_id || ""),
     bucketStart: numberValue(row.bucket_start),
     requestCount: numberValue(row.request_count),
@@ -979,7 +1007,7 @@ async function loadTimelineActivity(
     sliceClause = "WHERE " + overlapConditions.join(" AND ");
   }
   const sliceRows = await env.DB.prepare(
-    `SELECT member_id, member_name, model, request_count, input_tokens, output_tokens,
+    `SELECT member_id, member_name, account_key, model, request_count, input_tokens, output_tokens,
        cache_read_tokens, cache_creation_tokens, total_cost_usd, first_seen_at, last_seen_at
      FROM usage_slices
      ${sliceClause}`,
@@ -994,6 +1022,7 @@ async function loadTimelineActivity(
     if (bucketStart < tlMinBucket || bucketStart >= tlMaxTs) continue;
     rows.push({
       memberId,
+      accountKey: String(row.account_key || ""),
       memberName: String(row.member_name || memberId),
       bucketStart,
       requestCount: numberValue(row.request_count),
@@ -1040,6 +1069,7 @@ function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
       member = {
         memberId: row.memberId,
         memberName: row.memberName,
+        accountKeys: [],
         requestCount: 0,
         inputTokens: 0,
         outputTokens: 0,
@@ -1059,6 +1089,10 @@ function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
       byMember.set(row.memberId, member);
     }
     member.memberName = row.memberName || member.memberName;
+    for (const accountKey of row.accountKey.split(",").filter(Boolean)) {
+      if (!member.accountKeys.includes(accountKey))
+        member.accountKeys.push(accountKey);
+    }
     member.requestCount += row.requestCount;
     member.inputTokens += row.inputTokens;
     member.outputTokens += row.outputTokens;
@@ -1194,7 +1228,7 @@ async function loadLatestQuota(
     quotaParams.push(effectiveAccountKey);
   }
   const quotaStatement = env.DB.prepare(
-    `SELECT member_name, tiers_json, min_remaining_pct, captured_at
+    `SELECT account_key, member_name, tiers_json, min_remaining_pct, captured_at
      FROM quota_snapshots
      ${quotaClause}
      ORDER BY captured_at DESC, id DESC
@@ -1213,6 +1247,7 @@ async function loadLatestQuota(
   return {
     capturedAt: numberValue(quotaRow.captured_at),
     reportedBy: String(quotaRow.member_name || ""),
+    accountKey: String(quotaRow.account_key || ""),
     minRemainingPct:
       quotaRow.min_remaining_pct === null ||
       quotaRow.min_remaining_pct === undefined
@@ -1237,7 +1272,7 @@ async function buildSummary(
   endAt?: number | null,
 ): Promise<SummaryResponse> {
   const accounts = await listAccounts(env);
-  const accountKey = requestedAccountKey || accounts[0] || "";
+  const accountKey = requestedAccountKey || "all";
   const effectiveAccountKey = accountKey || "all";
   const latestQuota = await loadLatestQuota(env, effectiveAccountKey);
   const now = nowSeconds();
@@ -1332,6 +1367,7 @@ async function buildSummary(
     `SELECT
        member_id,
        MAX(member_name) AS member_name,
+       GROUP_CONCAT(DISTINCT account_key) AS account_keys,
        COALESCE(SUM(request_count), 0) AS request_count,
        COALESCE(SUM(input_tokens), 0) AS input_tokens,
        COALESCE(SUM(output_tokens), 0) AS output_tokens,
@@ -1354,6 +1390,9 @@ async function buildSummary(
       ...totals,
       memberId: String(row.member_id || ""),
       memberName: String(row.member_name || row.member_id || ""),
+      accountKeys: String(row.account_keys || "")
+        .split(",")
+        .filter(Boolean),
       costSharePct:
         familyTotal.totalCostUsd > 0
           ? (totals.totalCostUsd / familyTotal.totalCostUsd) * 100
@@ -1404,6 +1443,18 @@ async function buildSummary(
   const weeklyTiers = (latestQuota?.tiers || []).filter((tier) =>
     tier.name.endsWith("_weekly"),
   );
+  let earliestSnapshotForOverview: {
+    capturedAt: number;
+    tiers: QuotaTierInput[];
+  } | null = null;
+  const ultraOverview: UltraOverview = {
+    activeMemberCount: members.length,
+    reportedAccountCount: accounts.length,
+    latestReportedBy: latestQuota?.reportedBy || null,
+    latestReportedAt: latestQuota?.capturedAt || null,
+    latestReportedAccount: latestQuota?.accountKey || null,
+    cycleTiers: [],
+  };
   if (weeklyTiers.length > 0) {
     const tierWindows = weeklyTiers.map((tier) => {
       const parsed = weeklyWindowForTier(tier);
@@ -1473,6 +1524,7 @@ async function buildSummary(
         capturedAt: numberValue(earliestRow.captured_at),
         tiers: earliestTiers,
       };
+      earliestSnapshotForOverview = earliestSnapshot;
     }
 
     for (const {
@@ -1542,6 +1594,37 @@ async function buildSummary(
         ...member.weeklyQuotaTiers.map((tier) => tier.memberUsedPct),
       );
     }
+    ultraOverview.cycleTiers = tierWindows.map(
+      ({ tier, windowStart: tierWindowStart, windowEnd: tierWindowEnd }) => {
+        const trackingBeforeWindow =
+          earliestSnapshotForOverview !== null &&
+          earliestSnapshotForOverview.capturedAt < tierWindowStart;
+        const earliestMatchingTier = trackingBeforeWindow
+          ? null
+          : earliestSnapshotForOverview?.tiers.find(
+              (candidate) =>
+                candidate.name === tier.name &&
+                (!candidate.resetsAt ||
+                  !tier.resetsAt ||
+                  candidate.resetsAt === tier.resetsAt),
+            );
+        const baselineUsedPct = trackingBeforeWindow
+          ? 0
+          : (earliestMatchingTier?.utilization ?? 0);
+        return {
+          tierName: tier.name,
+          accountUsedPct: tier.utilization,
+          remainingPct: tier.remainingPct,
+          baselineUsedPct,
+          trackedUsedPct: clampPct(
+            Math.max(0, tier.utilization - baselineUsedPct),
+          ),
+          resetsAt: tier.resetsAt,
+          windowStart: tierWindowStart,
+          windowEnd: tierWindowEnd,
+        };
+      },
+    );
   }
 
   const normalizedMemberId = normalizeKey(memberId);
@@ -1647,6 +1730,7 @@ async function buildSummary(
     latestQuota,
     timeline,
     rangeQuotaDelta,
+    ultraOverview,
   };
 }
 
@@ -1867,14 +1951,14 @@ const HTML = `<!doctype html>
     <div id="status"></div>
     <div id="windowRange" class="subtle"></div>
 
-    <section>
-      <h2>最新剩余配额</h2>
-      <div id="quotaCards" class="quota-grid"></div>
-    </section>
-
-    <section>
-      <h2>汇总</h2>
+    <section class="panel" style="padding:16px">
+      <h2 style="margin-top:0">Ultra 本周期额度汇总 & 最新剩余配额</h2>
+      <div id="ultraMeta" class="subtle" style="margin-bottom:12px"></div>
       <div id="summaryCards" class="summary-grid"></div>
+      <div style="height:14px"></div>
+      <div id="allocationStrip"></div>
+      <div style="height:14px"></div>
+      <div id="quotaCards" class="quota-grid"></div>
     </section>
 
     <section>
@@ -1956,16 +2040,18 @@ const HTML = `<!doctype html>
         "agy_gemini_weekly": "Gemini 每周",
         "agy_gemini_argon_weekly": "Gemini Argon 每周",
         "agy_claude_gpt_five_hour": "Claude/GPT 5 小时",
-        "agy_claude_gpt_weekly": "Claude/GPT 每周"
+        "agy_claude_gpt_weekly": "Claude/GPT 每周",
+        "agy_third_party_five_hour": "Claude / GPT 5 小时",
+        "agy_third_party_weekly": "Claude / GPT 每周"
       };
       return names[name] || name.replace(/^agy_/, "").replace(/_/g, " ");
     }
     function resetCountdown(iso) {
-      if (!iso) return "重置时间未知";
+      if (!iso) return "满额 / 未开始计时";
       var end = Date.parse(iso);
-      if (!Number.isFinite(end)) return "重置时间未知";
+      if (!Number.isFinite(end)) return "满额 / 未开始计时";
       var diff = end - Date.now();
-      if (diff <= 0) return "已到重置时间";
+      if (diff <= 0) return "即将重置";
       var hours = Math.floor(diff / 3600000);
       var days = Math.floor(hours / 24);
       if (days > 0) return days + " 天 " + (hours % 24) + " 小时后重置";
@@ -2014,10 +2100,14 @@ const HTML = `<!doctype html>
       clearNode(container);
       var total = data.familyTotal || {};
       var mine = data.myUsage;
-      container.appendChild(card("家庭组总费用", fmtCost(total.totalCostUsd), fmtInt(total.requestCount) + " 次请求"));
-      container.appendChild(card("总 Token", fmtInt(total.totalTokens), "输入 " + fmtInt(total.inputTokens) + " · 输出 " + fmtInt(total.outputTokens)));
-      container.appendChild(card("我的费用", mine ? fmtCost(mine.totalCostUsd) : "—", mine ? "占家庭 " + fmtPct(mine.costSharePct) : "填写成员 ID 后显示"));
-      container.appendChild(card("我的额度消耗", mine ? fmtPct(mine.quotaDeltaWeeklyPct) : "—", mine ? "近范围 5h " + fmtPct(mine.quotaDelta5hPct) + " · 周 " + fmtPct(mine.quotaDeltaWeeklyPct) : "按上报切片累计"));
+      var overview = data.ultraOverview || {};
+      var tiers = overview.cycleTiers || [];
+      var gemini = tiers.filter(function(tier) { return tier.tierName.indexOf("third_party") < 0; })[0];
+      var third = tiers.filter(function(tier) { return tier.tierName.indexOf("third_party") >= 0; })[0];
+      container.appendChild(card("Ultra 周期总费用", fmtCost(total.totalCostUsd), fmtInt(total.requestCount) + " 次请求 · " + fmtInt(overview.activeMemberCount || (data.members || []).length) + " 位活跃成员"));
+      container.appendChild(card("Ultra 周期总 Token", fmtInt(total.totalTokens), "输入 " + fmtInt(total.inputTokens) + " · 输出 " + fmtInt(total.outputTokens)));
+      container.appendChild(card("Gemini 每周 Ultra 总览", gemini ? "已用 " + fmtPct(gemini.accountUsedPct) + " / 剩 " + fmtPct(gemini.remainingPct) : "—", gemini ? "接入前基线 " + fmtPct(gemini.baselineUsedPct) + " · 本周期净增 " + fmtPct(gemini.trackedUsedPct) : "等待配额上报"));
+      container.appendChild(card("Claude / GPT 每周 Ultra 总览", third ? "已用 " + fmtPct(third.accountUsedPct) + " / 剩 " + fmtPct(third.remainingPct) : (mine ? fmtPct(mine.maxWeeklyQuotaUsedPct) : "—"), third ? "接入前基线 " + fmtPct(third.baselineUsedPct) + " · 本周期净增 " + fmtPct(third.trackedUsedPct) : (mine ? "我的费用 " + fmtCost(mine.totalCostUsd) + " · 占比 " + fmtPct(mine.costSharePct) : "等待配额上报")));
     }
     function tdNumeric(text) {
       var td = el("td", "numeric", text);
@@ -2116,7 +2206,14 @@ const HTML = `<!doctype html>
       byId("memberEmpty").hidden = members.length > 0;
       members.forEach(function(member) {
         var tr = document.createElement("tr");
-        tr.appendChild(el("td", "member-name", member.memberName || member.memberId));
+        var memberNameCell = el("td", "member-name", member.memberName || member.memberId);
+        if (member.accountKeys && member.accountKeys.length) {
+          var accountSub = el("div", "subtle", member.accountKeys.join(" · "));
+          accountSub.style.fontSize = "11px";
+          accountSub.style.fontWeight = "400";
+          memberNameCell.appendChild(accountSub);
+        }
+        tr.appendChild(memberNameCell);
         tr.appendChild(tdNumeric(fmtCost(member.totalCostUsd)));
         var share = document.createElement("td");
         share.appendChild(el("div", "", fmtPct(member.costSharePct)));
@@ -2172,14 +2269,13 @@ const HTML = `<!doctype html>
       var accounts = data.accounts || [];
       var select = byId("accountSelect");
       var saved = localStorage.getItem("agyFamilyAccountKey") || "";
-      var previous = (select.value && select.value !== "all" ? select.value : "") || (state.accountKey && state.accountKey !== "all" ? state.accountKey : "") || saved;
+      var previous = select.value || saved || state.accountKey || "all";
       clearNode(select);
-      if (accounts.length === 0) {
-        var empty = document.createElement("option");
-        empty.value = "all";
-        empty.textContent = "暂无已上报账号";
-        select.appendChild(empty);
-      } else {
+      var allOption = document.createElement("option");
+      allOption.value = "all";
+      allOption.textContent = accounts.length === 0 ? "暂无已上报账号" : "Ultra 家庭组总览（全部成员）";
+      select.appendChild(allOption);
+      if (accounts.length !== 0) {
         accounts.forEach(function(account) {
           var option = document.createElement("option");
           option.value = account;
@@ -2188,11 +2284,8 @@ const HTML = `<!doctype html>
         });
       }
       select.value = previous;
-      if (!select.value) select.value = accounts[0] || "all";
+      if (!select.value) select.value = "all";
       state.accountKey = select.value;
-      if (state.accountKey && state.accountKey !== "all") {
-        localStorage.setItem("agyFamilyAccountKey", state.accountKey);
-      }
     }
     async function loadSummary() {
       var params = new URLSearchParams();
@@ -2228,6 +2321,32 @@ const HTML = `<!doctype html>
         }).join("，");
       }
       windowNode.textContent = data.windowStart && data.windowEnd ? windowLabel + fmtTime(data.windowStart) + " ~ " + fmtTime(data.windowEnd) + (data.range === "current_week" ? baselineNote : "") + quotaDeltaText : "";
+      var meta = byId("ultraMeta");
+      meta.textContent = data.latestQuota ? "最新配额上报：" + (data.latestQuota.reportedBy || "—") + " · " + fmtTime(data.latestQuota.capturedAt) + "（按最新上报实时更新，谷歌反刍自动同步）" : "等待最新配额上报";
+      var strip = byId("allocationStrip");
+      clearNode(strip);
+      var membersForStrip = data.members || [];
+      if (membersForStrip.length) {
+        var totalStripCost = membersForStrip.reduce(function(sum, member) { return sum + (Number(member.totalCostUsd) || 0); }, 0);
+        var bar = el("div", "timeline-bar");
+        bar.style.width = "100%";
+        membersForStrip.forEach(function(member, index) {
+          var seg = document.createElement("span");
+          seg.className = "timeline-segment";
+          seg.style.background = memberColor(member.memberId, index);
+          seg.style.width = totalStripCost > 0 ? Math.max(2, member.totalCostUsd / totalStripCost * 100) + "%" : "2px";
+          bar.appendChild(seg);
+        });
+        strip.appendChild(bar);
+        var pills = el("div", "timeline-members");
+        pills.style.marginTop = "7px";
+        membersForStrip.forEach(function(member, index) {
+          var pill = el("span", "member-pill", "● " + member.memberName + " · 费用占比 " + fmtPct(member.costSharePct) + " · 本周期已用 " + fmtPct(member.maxWeeklyQuotaUsedPct) + " / 20%");
+          pill.style.color = member.maxWeeklyQuotaUsedPct >= 20 ? "var(--red)" : memberColor(member.memberId, index);
+          pills.appendChild(pill);
+        });
+        strip.appendChild(pills);
+      }
       renderSummary(data);
       renderTimeline(data.timeline || []);
       renderMembers(data.members || []);
@@ -2256,6 +2375,7 @@ const HTML = `<!doctype html>
       });
       byId("accountSelect").addEventListener("change", function() {
         state.accountKey = byId("accountSelect").value;
+        localStorage.setItem("agyFamilyAccountKey", state.accountKey);
         refresh();
       });
       Array.prototype.forEach.call(document.querySelectorAll("[data-range]"), function(button) {
