@@ -1930,8 +1930,9 @@ const HTML = `<!doctype html>
         <button data-range="all">全部</button>
         <button data-range="custom">自定义时段</button>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end">
         <label class="toggle"><input id="onlyMine" type="checkbox">只看自己</label>
+        <label class="toggle"><input id="autoRefresh" type="checkbox" checked>5s 自动刷新</label>
         <button id="refresh" class="primary">刷新</button>
       </div>
     </div>
@@ -1998,7 +1999,8 @@ const HTML = `<!doctype html>
   </main>
 
   <script>
-    var state = { range: "current_week", accountKey: "all", customStart: null, customEnd: null };
+    var AUTO_REFRESH_MS = 5000;
+    var state = { range: "current_week", accountKey: "all", customStart: null, customEnd: null, autoRefresh: true, autoRefreshTimer: null, inFlight: 0, refreshSeq: 0, authFailed: false, renderedAccountsKey: null };
     var numberFormat = new Intl.NumberFormat("zh-CN");
 
     function byId(id) { return document.getElementById(id); }
@@ -2264,18 +2266,19 @@ const HTML = `<!doctype html>
         body.appendChild(tr);
       });
     }
-    async function loadAccounts() {
-      var data = await api("/api/accounts");
-      var accounts = data.accounts || [];
+    function syncAccountSelect(accounts) {
+      accounts = accounts || [];
+      var key = JSON.stringify(accounts);
       var select = byId("accountSelect");
-      var saved = localStorage.getItem("agyFamilyAccountKey") || "";
-      var previous = select.value || saved || state.accountKey || "all";
-      clearNode(select);
-      var allOption = document.createElement("option");
-      allOption.value = "all";
-      allOption.textContent = accounts.length === 0 ? "暂无已上报账号" : "Ultra 家庭组总览（全部成员）";
-      select.appendChild(allOption);
-      if (accounts.length !== 0) {
+      var previous = state.accountKey || "all";
+      var changedAccount = accounts.indexOf(state.accountKey) < 0 && state.accountKey !== "all";
+      if (key !== state.renderedAccountsKey) {
+        state.renderedAccountsKey = key;
+        clearNode(select);
+        var allOption = document.createElement("option");
+        allOption.value = "all";
+        allOption.textContent = accounts.length === 0 ? "暂无已上报账号" : "Ultra 家庭组总览（全部成员）";
+        select.appendChild(allOption);
         accounts.forEach(function(account) {
           var option = document.createElement("option");
           option.value = account;
@@ -2283,11 +2286,12 @@ const HTML = `<!doctype html>
           select.appendChild(option);
         });
       }
-      select.value = previous;
-      if (!select.value) select.value = "all";
+      if (accounts.indexOf(previous) >= 0 || previous === "all") select.value = previous;
+      if (!select.value || (accounts.indexOf(select.value) < 0 && select.value !== "all")) select.value = "all";
       state.accountKey = select.value;
+      return changedAccount && state.accountKey === "all";
     }
-    async function loadSummary() {
+    async function fetchSummary() {
       var params = new URLSearchParams();
       params.set("range", state.range);
       params.set("accountKey", state.accountKey || "all");
@@ -2297,7 +2301,9 @@ const HTML = `<!doctype html>
         params.set("startAt", String(state.customStart));
         params.set("endAt", String(state.customEnd));
       }
-      var data = await api("/api/summary?" + params.toString());
+      return await api("/api/summary?" + params.toString());
+    }
+    function renderSummaryData(data) {
       byId("familyTitle").textContent = data.familyName || "Antigravity 家庭组用量";
       renderQuota(data.latestQuota);
       var windowNode = byId("windowRange");
@@ -2352,22 +2358,65 @@ const HTML = `<!doctype html>
       renderMembers(data.members || []);
       renderSessions(data.sessions || []);
     }
-    async function refresh() {
-      setStatus("正在刷新…", false);
+    function stopAutoRefresh() {
+      if (state.autoRefreshTimer) {
+        clearInterval(state.autoRefreshTimer);
+        state.autoRefreshTimer = null;
+      }
+    }
+    function scheduleAutoRefresh() {
+      stopAutoRefresh();
+      if (state.autoRefresh && !document.hidden && !state.authFailed && apiKey()) {
+        state.autoRefreshTimer = setInterval(function() { refresh({ silent: true }); }, AUTO_REFRESH_MS);
+      }
+    }
+    async function refresh(options) {
+      var silent = Boolean(options && options.silent);
+      if (silent && (!state.autoRefresh || document.hidden || state.inFlight > 0 || state.authFailed || !apiKey())) return;
+      if (!silent) {
+        state.authFailed = false;
+        setStatus("正在刷新…", false);
+      }
+      var seq = ++state.refreshSeq;
+      state.inFlight += 1;
       try {
-        await loadAccounts();
-        await loadSummary();
-        setStatus("已更新 " + new Date().toLocaleTimeString("zh-CN"), false);
+        var data = await fetchSummary();
+        if (seq !== state.refreshSeq) return;
+        if (syncAccountSelect(data.accounts)) {
+          data = await fetchSummary();
+          if (seq !== state.refreshSeq) return;
+          syncAccountSelect(data.accounts);
+        }
+        renderSummaryData(data);
+        setStatus("已更新 " + new Date().toLocaleTimeString("zh-CN") + (state.autoRefresh ? "（每 5 秒自动刷新）" : ""), false);
       } catch (error) {
+        if (seq !== state.refreshSeq) return;
         var message = error && error.message ? error.message : String(error);
-        setStatus(message === "unauthorized" ? "API Key 不正确或尚未填写" : message, true);
+        if (message === "unauthorized") {
+          state.authFailed = true;
+          stopAutoRefresh();
+          setStatus("API Key 不正确或尚未填写", true);
+        } else if (!silent) {
+          setStatus(message, true);
+        }
+      } finally {
+        state.inFlight = Math.max(0, state.inFlight - 1);
+        if (!silent) scheduleAutoRefresh();
       }
     }
     function bindControls() {
       byId("apiKey").value = localStorage.getItem("agyFamilyApiKey") || "";
       byId("memberId").value = localStorage.getItem("agyFamilyMemberId") || "";
+      state.accountKey = localStorage.getItem("agyFamilyAccountKey") || "all";
+      state.autoRefresh = localStorage.getItem("agyFamilyAutoRefresh") !== "0";
+      byId("autoRefresh").checked = state.autoRefresh;
       byId("apiKey").addEventListener("input", function() {
         localStorage.setItem("agyFamilyApiKey", byId("apiKey").value.trim());
+        state.authFailed = false;
+        scheduleAutoRefresh();
+      });
+      byId("apiKey").addEventListener("keydown", function(event) {
+        if (event.key === "Enter") refresh();
       });
       byId("memberId").addEventListener("input", function() {
         localStorage.setItem("agyFamilyMemberId", byId("memberId").value.trim());
@@ -2388,6 +2437,20 @@ const HTML = `<!doctype html>
           });
           refresh();
         });
+      });
+      byId("autoRefresh").addEventListener("change", function() {
+        state.autoRefresh = byId("autoRefresh").checked;
+        localStorage.setItem("agyFamilyAutoRefresh", state.autoRefresh ? "1" : "0");
+        scheduleAutoRefresh();
+        if (state.autoRefresh) refresh({ silent: true });
+        else if (byId("status").className !== "error") setStatus("已暂停自动刷新", false);
+      });
+      document.addEventListener("visibilitychange", function() {
+        if (document.hidden) stopAutoRefresh();
+        else {
+          scheduleAutoRefresh();
+          if (state.autoRefresh && !state.authFailed && apiKey()) refresh({ silent: true });
+        }
       });
       byId("onlyMine").addEventListener("change", refresh);
       byId("refresh").addEventListener("click", refresh);
@@ -2417,6 +2480,7 @@ const HTML = `<!doctype html>
       initializeCustomInputs();
     }
     bindControls();
+    scheduleAutoRefresh();
     refresh();
   </script>
 </body>
