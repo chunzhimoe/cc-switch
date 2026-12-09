@@ -35,6 +35,8 @@ interface UsageSliceInput {
   memberId: string;
   memberName: string;
   accountKey: string;
+  deviceId: string;
+  deviceName: string;
   dateUtc: string;
   sessionId: string;
   model: string;
@@ -55,6 +57,8 @@ interface HourlyBucketInput {
   memberId: string;
   memberName: string;
   accountKey: string;
+  deviceId: string;
+  deviceName: string;
   bucketStart: number;
   requestCount: number;
   inputTokens: number;
@@ -88,8 +92,11 @@ interface SummaryTimelineBucket {
 
 interface UsageActivityRow {
   memberId: string;
+  sourceMemberId: string;
   accountKey: string;
   memberName: string;
+  deviceId: string;
+  deviceName: string;
   bucketStart: number;
   requestCount: number;
   inputTokens: number;
@@ -141,10 +148,31 @@ interface MemberWeeklyQuotaTier {
   windowStart: number | null;
 }
 
+interface MemberDeviceUsage {
+  deviceKey: string;
+  sourceMemberId: string;
+  deviceId: string;
+  deviceName: string;
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  sessionCount: number;
+  lastSeenAt: number;
+}
+
+interface MemberMergeRule {
+  sourceMemberId: string;
+  targetMemberId: string;
+  targetMemberName: string;
+  updatedAt: number;
+}
+
 interface SummaryMember extends FamilyTotals {
   memberId: string;
   memberName: string;
   accountKeys: string[];
+  deviceCount: number;
+  devices: MemberDeviceUsage[];
   costSharePct: number;
   tokenSharePct: number;
   sessionCount: number;
@@ -157,6 +185,9 @@ interface SummarySession {
   sessionId: string;
   memberId: string;
   memberName: string;
+  deviceId?: string;
+  deviceName?: string;
+  sourceMemberId?: string;
   model: string;
   requestCount: number;
   totalTokens: number;
@@ -171,6 +202,8 @@ interface LatestQuota {
   capturedAt: number;
   reportedBy: string;
   accountKey: string;
+  deviceId?: string;
+  deviceName?: string;
   minRemainingPct: number | null;
   tiers: QuotaTierInput[];
 }
@@ -211,6 +244,8 @@ interface SummaryResponse {
   timeline: SummaryTimelineBucket[];
   rangeQuotaDelta?: RangeQuotaDeltaTier[];
   ultraOverview: UltraOverview;
+  merges: MemberMergeRule[];
+  rawMembers: string[];
 }
 
 const DEFAULT_FAMILY_NAME = "Google AI Ultra 家庭组";
@@ -223,7 +258,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
 };
 
 function json(data: unknown, status = 200): Response {
@@ -279,6 +314,76 @@ function cleanText(
   if (typeof value !== "string") return fallback;
   const cleaned = value.trim();
   return (cleaned || fallback).slice(0, maxLength);
+}
+
+function parseMemberIdentity(
+  rawMemberId: unknown,
+  rawMemberName: unknown,
+  rawDeviceId?: unknown,
+  rawDeviceName?: unknown,
+): {
+  rawMemberId: string;
+  memberId: string;
+  memberName: string;
+  deviceId: string;
+  deviceName: string;
+} {
+  const rawId = normalizeKey(rawMemberId);
+  let memberId = rawId;
+  let suffixDevice = "";
+  const suffixIndex = rawId.indexOf("__");
+  if (
+    suffixIndex > 0 &&
+    suffixIndex + 2 < rawId.length &&
+    rawId.slice(0, suffixIndex) &&
+    rawId.slice(suffixIndex + 2)
+  ) {
+    memberId = rawId.slice(0, suffixIndex);
+    suffixDevice = rawId.slice(suffixIndex + 2);
+  }
+  const deviceId = normalizeKey(rawDeviceId) || suffixDevice || "default";
+  const deviceName =
+    cleanText(rawDeviceName, "", 120) ||
+    (deviceId !== "default" ? deviceId : "");
+  let memberName = cleanText(rawMemberName, memberId, 120);
+  if (normalizeKey(memberName) === rawId) memberName = memberId;
+  return { rawMemberId: rawId, memberId, memberName, deviceId, deviceName };
+}
+
+function memberMergeMap(
+  rules: MemberMergeRule[],
+): Map<string, MemberMergeRule> {
+  return new Map(rules.map((rule) => [rule.sourceMemberId, rule]));
+}
+
+function resolveMemberIdentity(
+  rawMemberId: string,
+  rawMemberName: string,
+  mergeMap: Map<string, MemberMergeRule>,
+): { memberId: string; memberName: string; mergedFrom: string } {
+  const parsed = parseMemberIdentity(rawMemberId, rawMemberName);
+  let memberId = parsed.memberId;
+  let memberName = parsed.memberName;
+  let mergedDisplayName = "";
+  const seen = new Set<string>([memberId]);
+  for (let hop = 0; hop < 8; hop += 1) {
+    const rule = mergeMap.get(memberId);
+    if (!rule) break;
+    if (seen.has(rule.targetMemberId)) break;
+    memberId = rule.targetMemberId;
+    seen.add(memberId);
+    if (rule.targetMemberName) mergedDisplayName = rule.targetMemberName;
+  }
+  if (!mergedDisplayName) {
+    for (const rule of mergeMap.values()) {
+      if (rule.targetMemberId === memberId && rule.targetMemberName) {
+        mergedDisplayName = rule.targetMemberName;
+        break;
+      }
+    }
+  }
+  if (mergedDisplayName) memberName = mergedDisplayName;
+  return { memberId, memberName, mergedFrom: parsed.rawMemberId };
 }
 
 function clampNumber(value: unknown, fallback = 0): number {
@@ -358,11 +463,41 @@ async function listAccounts(env: DbEnv): Promise<string[]> {
   return (result.results || []).map((row) => row.account_key);
 }
 
+async function loadMemberMerges(env: DbEnv): Promise<MemberMergeRule[]> {
+  const result = await env.DB.prepare(
+    `SELECT source_member_id, target_member_id, target_member_name, updated_at
+     FROM member_merges
+     ORDER BY source_member_id ASC`,
+  ).all<Record<string, unknown>>();
+  return (result.results || []).map((row) => ({
+    sourceMemberId: String(row.source_member_id || ""),
+    targetMemberId: String(row.target_member_id || ""),
+    targetMemberName: String(row.target_member_name || ""),
+    updatedAt: numberValue(row.updated_at),
+  }));
+}
+
+async function loadRawMembers(env: DbEnv): Promise<string[]> {
+  const result = await env.DB.prepare(
+    `SELECT DISTINCT member_id FROM usage_slices
+     UNION
+     SELECT DISTINCT member_id FROM usage_hourly
+     UNION
+     SELECT DISTINCT member_id FROM quota_snapshots
+     ORDER BY 1`,
+  ).all<Record<string, unknown>>();
+  return (result.results || [])
+    .map((row) => String(row.member_id || ""))
+    .filter(Boolean);
+}
+
 function sanitizeSlice(
   value: unknown,
   memberId: string,
   memberName: string,
   accountKey: string,
+  deviceId: string,
+  deviceName: string,
   now: number,
 ): UsageSliceInput | null {
   if (!value || typeof value !== "object") return null;
@@ -392,6 +527,8 @@ function sanitizeSlice(
     memberId,
     memberName,
     accountKey,
+    deviceId,
+    deviceName,
     dateUtc,
     sessionId,
     model: cleanText(raw.model, "unknown", 200),
@@ -414,6 +551,8 @@ function sanitizeHourlyBucket(
   memberId: string,
   memberName: string,
   accountKey: string,
+  deviceId: string,
+  deviceName: string,
   now: number,
 ): HourlyBucketInput | null {
   if (!value || typeof value !== "object") return null;
@@ -436,6 +575,8 @@ function sanitizeHourlyBucket(
     memberId,
     memberName,
     accountKey,
+    deviceId,
+    deviceName,
     bucketStart,
     requestCount: clampInteger(raw.requestCount),
     inputTokens: clampInteger(raw.inputTokens),
@@ -455,12 +596,13 @@ function upsertHourlyStatement(
 ): FamilyD1PreparedStatement {
   return env.DB.prepare(
     `INSERT INTO usage_hourly (
-       member_id, member_name, account_key, bucket_start,
+       member_id, member_name, account_key, device_id, device_name, bucket_start,
        request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
        total_cost_usd, session_count, models_json, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(member_id, account_key, bucket_start) DO UPDATE SET
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(member_id, account_key, device_id, bucket_start) DO UPDATE SET
        member_name = excluded.member_name,
+       device_name = CASE WHEN excluded.device_name != '' THEN excluded.device_name ELSE usage_hourly.device_name END,
        request_count = excluded.request_count,
        input_tokens = excluded.input_tokens,
        output_tokens = excluded.output_tokens,
@@ -474,6 +616,8 @@ function upsertHourlyStatement(
     bucket.memberId,
     bucket.memberName,
     bucket.accountKey,
+    bucket.deviceId,
+    bucket.deviceName,
     bucket.bucketStart,
     bucket.requestCount,
     bucket.inputTokens,
@@ -494,13 +638,15 @@ function upsertSliceStatement(
 ): FamilyD1PreparedStatement {
   return env.DB.prepare(
     `INSERT INTO usage_slices (
-       member_id, member_name, account_key, date_utc, session_id, model,
+       member_id, member_name, account_key, device_id, device_name, date_utc, session_id, model,
        request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
        total_cost_usd, quota_delta_5h_pct, quota_delta_weekly_pct, quota_deltas_json,
        first_seen_at, last_seen_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(member_id, account_key, date_utc, session_id) DO UPDATE SET
        member_name = excluded.member_name,
+       device_id = CASE WHEN excluded.device_id != 'default' THEN excluded.device_id ELSE usage_slices.device_id END,
+       device_name = CASE WHEN excluded.device_name != '' THEN excluded.device_name ELSE usage_slices.device_name END,
        model = excluded.model,
        request_count = excluded.request_count,
        input_tokens = excluded.input_tokens,
@@ -518,6 +664,8 @@ function upsertSliceStatement(
     slice.memberId,
     slice.memberName,
     slice.accountKey,
+    slice.deviceId,
+    slice.deviceName,
     slice.dateUtc,
     slice.sessionId,
     slice.model,
@@ -613,6 +761,8 @@ async function storeQuotaSnapshot(
   memberId: string,
   memberName: string,
   accountKey: string,
+  deviceId: string,
+  deviceName: string,
   snapshot: unknown,
   cycleCutoff: number | null = null,
 ): Promise<void> {
@@ -639,13 +789,15 @@ async function storeQuotaSnapshot(
   }
   const minRemainingPct = Math.min(...tiers.map((tier) => tier.remainingPct));
   await env.DB.prepare(
-    `INSERT INTO quota_snapshots (account_key, member_id, member_name, tiers_json, min_remaining_pct, captured_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO quota_snapshots (account_key, member_id, member_name, device_id, device_name, tiers_json, min_remaining_pct, captured_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       accountKey,
       memberId,
       memberName,
+      deviceId,
+      deviceName,
       tiersJson,
       minRemainingPct,
       capturedAt,
@@ -678,12 +830,20 @@ async function handleReport(request: Request, env: DbEnv): Promise<Response> {
     return json({ error: "invalid_json" }, 400);
   }
 
-  const memberId = normalizeKey(payload.memberId);
+  const identity = parseMemberIdentity(
+    payload.memberId,
+    payload.memberName,
+    payload.deviceId,
+    payload.deviceName,
+  );
+  const memberId = identity.memberId;
   const accountKey = normalizeKey(payload.accountKey);
   if (!memberId || !accountKey) {
     return json({ error: "memberId_and_accountKey_required" }, 400);
   }
-  const memberName = cleanText(payload.memberName, memberId, 120);
+  const memberName = identity.memberName;
+  const deviceId = identity.deviceId;
+  const deviceName = identity.deviceName;
   const now = nowSeconds();
   const rawSlices = Array.isArray(payload.slices)
     ? payload.slices.slice(0, MAX_SLICES_PER_REPORT)
@@ -703,7 +863,17 @@ async function handleReport(request: Request, env: DbEnv): Promise<Response> {
     incomingTiers.length ? incomingTiers : latestBeforeReport?.tiers,
   );
   const statements = rawSlices
-    .map((slice) => sanitizeSlice(slice, memberId, memberName, accountKey, now))
+    .map((slice) =>
+      sanitizeSlice(
+        slice,
+        memberId,
+        memberName,
+        accountKey,
+        deviceId,
+        deviceName,
+        now,
+      ),
+    )
     .filter((slice): slice is UsageSliceInput => !!slice)
     .filter((slice) => cycleCutoff === null || slice.lastSeenAt >= cycleCutoff)
     .map((slice) => upsertSliceStatement(env, slice, now));
@@ -713,7 +883,15 @@ async function handleReport(request: Request, env: DbEnv): Promise<Response> {
       : []
   )
     .map((bucket) =>
-      sanitizeHourlyBucket(bucket, memberId, memberName, accountKey, now),
+      sanitizeHourlyBucket(
+        bucket,
+        memberId,
+        memberName,
+        accountKey,
+        deviceId,
+        deviceName,
+        now,
+      ),
     )
     .filter((bucket): bucket is HourlyBucketInput => !!bucket)
     .filter(
@@ -732,6 +910,8 @@ async function handleReport(request: Request, env: DbEnv): Promise<Response> {
     memberId,
     memberName,
     accountKey,
+    deviceId,
+    deviceName,
     payload.quotaSnapshot,
     cycleCutoff,
   );
@@ -934,6 +1114,7 @@ async function loadTimelineActivity(
   windowEnd: number | null,
   fallbackClause: string,
   fallbackParams: Array<string | number>,
+  mergeMap: Map<string, MemberMergeRule>,
 ): Promise<{ rows: UsageActivityRow[]; timeline: SummaryTimelineBucket[] }> {
   const memberParams: string[] = [];
   let memberClause = "";
@@ -942,13 +1123,18 @@ async function loadTimelineActivity(
     memberParams.push(effectiveAccountKey);
   }
   const reportedRows = await env.DB.prepare(
-    `SELECT DISTINCT member_id FROM usage_hourly ${memberClause}`,
+    `SELECT DISTINCT member_id, device_id FROM usage_hourly ${memberClause}`,
   );
   const reportedResult = await (
     memberParams.length ? reportedRows.bind(...memberParams) : reportedRows
   ).all<Record<string, unknown>>();
-  const hourlyReportedMembers = new Set(
-    (reportedResult.results || []).map((row) => String(row.member_id || "")),
+  const hourlyReportedKeys = new Set(
+    (reportedResult.results || []).map(
+      (row) =>
+        String(row.member_id || "") +
+        "\u0000" +
+        String(row.device_id || "default"),
+    ),
   );
 
   const hourlyParams: Array<string | number> = [tlMinBucket, tlMaxTs];
@@ -959,7 +1145,8 @@ async function loadTimelineActivity(
     hourlyParams.unshift(effectiveAccountKey);
   }
   const hourlyRows = await env.DB.prepare(
-    `SELECT bucket_start, member_id, MAX(member_name) AS member_name,
+    `SELECT bucket_start, member_id, device_id, MAX(device_name) AS device_name,
+       MAX(member_name) AS member_name,
        COALESCE(SUM(request_count), 0) AS request_count,
        COALESCE(SUM(input_tokens), 0) AS input_tokens,
        COALESCE(SUM(output_tokens), 0) AS output_tokens,
@@ -971,33 +1158,44 @@ async function loadTimelineActivity(
        GROUP_CONCAT(DISTINCT account_key) AS account_keys
      FROM usage_hourly
      ${hourlyClause}
-     GROUP BY bucket_start, member_id
+     GROUP BY bucket_start, member_id, device_id
      ORDER BY bucket_start ASC`,
   )
     .bind(...hourlyParams)
     .all<Record<string, unknown>>();
-  const rows: UsageActivityRow[] = (hourlyRows.results || []).map((row) => ({
-    memberId: String(row.member_id || ""),
-    accountKey: String(row.account_keys || "").split(",")[0] || "",
-    memberName: String(row.member_name || row.member_id || ""),
-    bucketStart: numberValue(row.bucket_start),
-    requestCount: numberValue(row.request_count),
-    inputTokens: numberValue(row.input_tokens),
-    outputTokens: numberValue(row.output_tokens),
-    cacheReadTokens: numberValue(row.cache_read_tokens),
-    cacheCreationTokens: numberValue(row.cache_creation_tokens),
-    totalCostUsd: numberValue(row.total_cost_usd),
-    sessionCount: numberValue(row.session_count),
-    models: Array.from(
-      new Set(
-        String(row.models_jsons || "")
-          .split("\u001f")
-          .flatMap((part) => parseModelsJson(part)),
-      ),
-    ).slice(0, 12),
-    lastSeenAt: numberValue(row.bucket_start) + 3599,
-    source: "hourly",
-  }));
+  const rows: UsageActivityRow[] = (hourlyRows.results || []).map((row) => {
+    const sourceMemberId = String(row.member_id || "");
+    const resolved = resolveMemberIdentity(
+      sourceMemberId,
+      String(row.member_name || sourceMemberId),
+      mergeMap,
+    );
+    return {
+      memberId: resolved.memberId,
+      sourceMemberId,
+      accountKey: String(row.account_keys || ""),
+      memberName: resolved.memberName,
+      deviceId: String(row.device_id || "default"),
+      deviceName: String(row.device_name || ""),
+      bucketStart: numberValue(row.bucket_start),
+      requestCount: numberValue(row.request_count),
+      inputTokens: numberValue(row.input_tokens),
+      outputTokens: numberValue(row.output_tokens),
+      cacheReadTokens: numberValue(row.cache_read_tokens),
+      cacheCreationTokens: numberValue(row.cache_creation_tokens),
+      totalCostUsd: numberValue(row.total_cost_usd),
+      sessionCount: numberValue(row.session_count),
+      models: Array.from(
+        new Set(
+          String(row.models_jsons || "")
+            .split("\u001f")
+            .flatMap((part) => parseModelsJson(part)),
+        ),
+      ).slice(0, 12),
+      lastSeenAt: numberValue(row.bucket_start) + 3599,
+      source: "hourly",
+    };
+  });
 
   let sliceClause = fallbackClause;
   let sliceParams = fallbackParams;
@@ -1011,7 +1209,7 @@ async function loadTimelineActivity(
     sliceClause = "WHERE " + overlapConditions.join(" AND ");
   }
   const sliceRows = await env.DB.prepare(
-    `SELECT member_id, member_name, account_key, model, request_count, input_tokens, output_tokens,
+    `SELECT member_id, member_name, account_key, device_id, device_name, model, request_count, input_tokens, output_tokens,
        cache_read_tokens, cache_creation_tokens, total_cost_usd, first_seen_at, last_seen_at
      FROM usage_slices
      ${sliceClause}`,
@@ -1019,15 +1217,28 @@ async function loadTimelineActivity(
     .bind(...sliceParams)
     .all<Record<string, unknown>>();
   for (const row of sliceRows.results || []) {
-    const memberId = String(row.member_id || "");
-    if (!memberId || hourlyReportedMembers.has(memberId)) continue;
+    const sourceMemberId = String(row.member_id || "");
+    const deviceId = String(row.device_id || "default");
+    if (
+      !sourceMemberId ||
+      hourlyReportedKeys.has(sourceMemberId + "\u0000" + deviceId)
+    )
+      continue;
     const lastSeenAt = numberValue(row.last_seen_at);
     const bucketStart = Math.floor(lastSeenAt / 3600) * 3600;
     if (bucketStart < tlMinBucket || bucketStart >= tlMaxTs) continue;
+    const resolved = resolveMemberIdentity(
+      sourceMemberId,
+      String(row.member_name || sourceMemberId),
+      mergeMap,
+    );
     rows.push({
-      memberId,
+      memberId: resolved.memberId,
+      sourceMemberId,
       accountKey: String(row.account_key || ""),
-      memberName: String(row.member_name || memberId),
+      memberName: resolved.memberName,
+      deviceId,
+      deviceName: String(row.device_name || ""),
       bucketStart,
       requestCount: numberValue(row.request_count),
       inputTokens: numberValue(row.input_tokens),
@@ -1043,6 +1254,101 @@ async function loadTimelineActivity(
   }
   rows.sort((left, right) => left.bucketStart - right.bucketStart);
   return { rows, timeline: timelineFromActivity(rows) };
+}
+
+function createSummaryMemberShell(
+  memberId: string,
+  memberName: string,
+): SummaryMember {
+  return {
+    memberId,
+    memberName,
+    accountKeys: [],
+    deviceCount: 0,
+    devices: [],
+    requestCount: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    totalTokens: 0,
+    totalCostUsd: 0,
+    costSharePct: 0,
+    tokenSharePct: 0,
+    quotaDelta5hPct: 0,
+    quotaDeltaWeeklyPct: 0,
+    sessionCount: 0,
+    lastSeenAt: 0,
+    weeklyQuotaTiers: [],
+    maxWeeklyQuotaUsedPct: 0,
+  };
+}
+
+function addDeviceUsage(
+  member: SummaryMember,
+  sourceMemberId: string,
+  deviceId: string,
+  deviceName: string,
+  usage: {
+    requestCount: number;
+    totalTokens: number;
+    totalCostUsd: number;
+    sessionCount: number;
+    lastSeenAt: number;
+  },
+): void {
+  const normalizedDeviceId = deviceId || "default";
+  const deviceKey = sourceMemberId + "\u0000" + normalizedDeviceId;
+  let device = member.devices.find((entry) => entry.deviceKey === deviceKey);
+  if (!device) {
+    device = {
+      deviceKey,
+      sourceMemberId,
+      deviceId: normalizedDeviceId,
+      deviceName,
+      requestCount: 0,
+      totalTokens: 0,
+      totalCostUsd: 0,
+      sessionCount: 0,
+      lastSeenAt: 0,
+    };
+    member.devices.push(device);
+  }
+  if (deviceName) device.deviceName = deviceName;
+  device.requestCount += usage.requestCount;
+  device.totalTokens += usage.totalTokens;
+  device.totalCostUsd += usage.totalCostUsd;
+  device.sessionCount += usage.sessionCount;
+  device.lastSeenAt = Math.max(device.lastSeenAt, usage.lastSeenAt);
+}
+
+function finalizeMemberAggregation(
+  familyTotal: FamilyTotals,
+  members: SummaryMember[],
+): void {
+  familyTotal.totalTokens = totalTokensOf(familyTotal);
+  for (const member of members) {
+    member.totalTokens = totalTokensOf(member);
+    member.devices.sort(
+      (left, right) =>
+        right.totalCostUsd - left.totalCostUsd ||
+        right.totalTokens - left.totalTokens,
+    );
+    member.deviceCount = member.devices.length;
+    member.costSharePct =
+      familyTotal.totalCostUsd > 0
+        ? (member.totalCostUsd / familyTotal.totalCostUsd) * 100
+        : 0;
+    member.tokenSharePct =
+      familyTotal.totalTokens > 0
+        ? (member.totalTokens / familyTotal.totalTokens) * 100
+        : 0;
+  }
+  members.sort(
+    (left, right) =>
+      right.totalCostUsd - left.totalCostUsd ||
+      right.totalTokens - left.totalTokens,
+  );
 }
 
 function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
@@ -1070,26 +1376,7 @@ function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
     familyTotal.totalCostUsd += row.totalCostUsd;
     let member = byMember.get(row.memberId);
     if (!member) {
-      member = {
-        memberId: row.memberId,
-        memberName: row.memberName,
-        accountKeys: [],
-        requestCount: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cacheCreationTokens: 0,
-        totalTokens: 0,
-        totalCostUsd: 0,
-        costSharePct: 0,
-        tokenSharePct: 0,
-        quotaDelta5hPct: 0,
-        quotaDeltaWeeklyPct: 0,
-        sessionCount: 0,
-        lastSeenAt: 0,
-        weeklyQuotaTiers: [],
-        maxWeeklyQuotaUsedPct: 0,
-      };
+      member = createSummaryMemberShell(row.memberId, row.memberName);
       byMember.set(row.memberId, member);
     }
     member.memberName = row.memberName || member.memberName;
@@ -1105,25 +1392,16 @@ function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
     member.totalCostUsd += row.totalCostUsd;
     member.sessionCount += row.sessionCount;
     member.lastSeenAt = Math.max(member.lastSeenAt, row.lastSeenAt);
+    addDeviceUsage(member, row.sourceMemberId, row.deviceId, row.deviceName, {
+      requestCount: row.requestCount,
+      totalTokens: totalTokensOf(row),
+      totalCostUsd: row.totalCostUsd,
+      sessionCount: row.sessionCount,
+      lastSeenAt: row.lastSeenAt,
+    });
   }
-  familyTotal.totalTokens = totalTokensOf(familyTotal);
   const members = Array.from(byMember.values());
-  for (const member of members) {
-    member.totalTokens = totalTokensOf(member);
-    member.costSharePct =
-      familyTotal.totalCostUsd > 0
-        ? (member.totalCostUsd / familyTotal.totalCostUsd) * 100
-        : 0;
-    member.tokenSharePct =
-      familyTotal.totalTokens > 0
-        ? (member.totalTokens / familyTotal.totalTokens) * 100
-        : 0;
-  }
-  members.sort(
-    (left, right) =>
-      right.totalCostUsd - left.totalCostUsd ||
-      right.totalTokens - left.totalTokens,
-  );
+  finalizeMemberAggregation(familyTotal, members);
   return { familyTotal, members };
 }
 
@@ -1224,6 +1502,7 @@ async function computeRangeQuotaDelta(
 async function loadLatestQuota(
   env: DbEnv,
   effectiveAccountKey: string,
+  mergeMap: Map<string, MemberMergeRule> = new Map(),
 ): Promise<LatestQuota | null> {
   const quotaParams: string[] = [];
   let quotaClause = "";
@@ -1232,7 +1511,7 @@ async function loadLatestQuota(
     quotaParams.push(effectiveAccountKey);
   }
   const quotaStatement = env.DB.prepare(
-    `SELECT account_key, member_name, tiers_json, min_remaining_pct, captured_at
+    `SELECT account_key, member_id, member_name, device_id, device_name, tiers_json, min_remaining_pct, captured_at
      FROM quota_snapshots
      ${quotaClause}
      ORDER BY captured_at DESC, id DESC
@@ -1248,10 +1527,18 @@ async function loadLatestQuota(
   } catch {
     tiers = [];
   }
+  const rawMemberId = String(quotaRow.member_id || "");
+  const resolved = resolveMemberIdentity(
+    rawMemberId,
+    String(quotaRow.member_name || rawMemberId),
+    mergeMap,
+  );
   return {
     capturedAt: numberValue(quotaRow.captured_at),
-    reportedBy: String(quotaRow.member_name || ""),
+    reportedBy: resolved.memberName,
     accountKey: String(quotaRow.account_key || ""),
+    deviceId: String(quotaRow.device_id || "default"),
+    deviceName: String(quotaRow.device_name || ""),
     minRemainingPct:
       quotaRow.min_remaining_pct === null ||
       quotaRow.min_remaining_pct === undefined
@@ -1275,10 +1562,15 @@ async function buildSummary(
   startAt?: number | null,
   endAt?: number | null,
 ): Promise<SummaryResponse> {
-  const accounts = await listAccounts(env);
+  const mergeRules = await loadMemberMerges(env);
+  const mergeMap = memberMergeMap(mergeRules);
+  const [accounts, rawMembers] = await Promise.all([
+    listAccounts(env),
+    loadRawMembers(env),
+  ]);
   const accountKey = requestedAccountKey || "all";
   const effectiveAccountKey = accountKey || "all";
-  const latestQuota = await loadLatestQuota(env, effectiveAccountKey);
+  const latestQuota = await loadLatestQuota(env, effectiveAccountKey, mergeMap);
   const now = nowSeconds();
   let minDateUtc = rangeStart(range);
   let minLastSeenAt: number | null = null;
@@ -1370,6 +1662,8 @@ async function buildSummary(
   const memberRows = await bind(
     `SELECT
        member_id,
+       device_id,
+       MAX(device_name) AS device_name,
        MAX(member_name) AS member_name,
        GROUP_CONCAT(DISTINCT account_key) AS account_keys,
        COALESCE(SUM(request_count), 0) AS request_count,
@@ -1384,33 +1678,59 @@ async function buildSummary(
        COALESCE(MAX(last_seen_at), 0) AS last_seen_at
      FROM usage_slices
      ${clause}
-     GROUP BY member_id
+     GROUP BY member_id, device_id
      ORDER BY total_cost_usd DESC`,
   ).all<Record<string, unknown>>();
 
-  let members: SummaryMember[] = (memberRows.results || []).map((row) => {
+  const membersByCanonical = new Map<string, SummaryMember>();
+  for (const row of memberRows.results || []) {
+    const sourceMemberId = String(row.member_id || "");
+    const resolved = resolveMemberIdentity(
+      sourceMemberId,
+      String(row.member_name || sourceMemberId),
+      mergeMap,
+    );
+    let member = membersByCanonical.get(resolved.memberId);
+    if (!member) {
+      member = createSummaryMemberShell(resolved.memberId, resolved.memberName);
+      membersByCanonical.set(resolved.memberId, member);
+    }
     const totals = totalsFromRow(row);
-    return {
-      ...totals,
-      memberId: String(row.member_id || ""),
-      memberName: String(row.member_name || row.member_id || ""),
-      accountKeys: String(row.account_keys || "")
-        .split(",")
-        .filter(Boolean),
-      costSharePct:
-        familyTotal.totalCostUsd > 0
-          ? (totals.totalCostUsd / familyTotal.totalCostUsd) * 100
-          : 0,
-      tokenSharePct:
-        familyTotal.totalTokens > 0
-          ? (totals.totalTokens / familyTotal.totalTokens) * 100
-          : 0,
-      sessionCount: numberValue(row.session_count),
-      lastSeenAt: numberValue(row.last_seen_at),
-      weeklyQuotaTiers: [],
-      maxWeeklyQuotaUsedPct: 0,
-    };
-  });
+    member.memberName = resolved.memberName || member.memberName;
+    for (const key of String(row.account_keys || "")
+      .split(",")
+      .filter(Boolean)) {
+      if (!member.accountKeys.includes(key)) member.accountKeys.push(key);
+    }
+    member.requestCount += totals.requestCount;
+    member.inputTokens += totals.inputTokens;
+    member.outputTokens += totals.outputTokens;
+    member.cacheReadTokens += totals.cacheReadTokens;
+    member.cacheCreationTokens += totals.cacheCreationTokens;
+    member.totalCostUsd += totals.totalCostUsd;
+    member.quotaDelta5hPct += totals.quotaDelta5hPct;
+    member.quotaDeltaWeeklyPct += totals.quotaDeltaWeeklyPct;
+    member.sessionCount += numberValue(row.session_count);
+    member.lastSeenAt = Math.max(
+      member.lastSeenAt,
+      numberValue(row.last_seen_at),
+    );
+    addDeviceUsage(
+      member,
+      sourceMemberId,
+      String(row.device_id || "default"),
+      String(row.device_name || ""),
+      {
+        requestCount: totals.requestCount,
+        totalTokens: totals.totalTokens,
+        totalCostUsd: totals.totalCostUsd,
+        sessionCount: numberValue(row.session_count),
+        lastSeenAt: numberValue(row.last_seen_at),
+      },
+    );
+  }
+  let members = Array.from(membersByCanonical.values());
+  finalizeMemberAggregation(familyTotal, members);
 
   let tlMinBucket: number;
   let tlMaxTs: number;
@@ -1437,6 +1757,7 @@ async function buildSummary(
     windowEnd,
     clause,
     params,
+    mergeMap,
   );
   if (useHourlyRange) {
     const aggregated = aggregateMembersFromActivity(activityRows);
@@ -1486,7 +1807,11 @@ async function buildSummary(
       .bind(...weeklyParams)
       .all<Record<string, unknown>>();
     const rows = (weeklyRows.results || []).map((row) => ({
-      memberId: String(row.member_id || ""),
+      memberId: resolveMemberIdentity(
+        String(row.member_id || ""),
+        String(row.member_id || ""),
+        mergeMap,
+      ).memberId,
       model: String(row.model || "unknown"),
       cost: numberValue(row.total_cost_usd),
       tokens: numberValue(row.tokens),
@@ -1631,7 +1956,14 @@ async function buildSummary(
     );
   }
 
-  const normalizedMemberId = normalizeKey(memberId);
+  const normalizedInputMemberId = normalizeKey(memberId);
+  const normalizedMemberId = normalizedInputMemberId
+    ? resolveMemberIdentity(
+        normalizedInputMemberId,
+        normalizedInputMemberId,
+        mergeMap,
+      ).memberId
+    : "";
   const myUsage = normalizedMemberId
     ? members.find((member) => member.memberId === normalizedMemberId) || null
     : null;
@@ -1653,16 +1985,14 @@ async function buildSummary(
     sessionParams.push(minDateUtc);
   }
   const scopeAll = scope === "all" || !normalizedMemberId;
-  if (!scopeAll) {
-    sessionConditions.push("member_id = ?");
-    sessionParams.push(normalizedMemberId);
-  }
   const sessionClause = sessionConditions.length
     ? "WHERE " + sessionConditions.join(" AND ")
     : "";
   const sessionStatement = env.DB.prepare(
     `SELECT
        member_id,
+       device_id,
+       MAX(device_name) AS device_name,
        MAX(member_name) AS member_name,
        session_id,
        MAX(model) AS model,
@@ -1678,9 +2008,8 @@ async function buildSummary(
        COALESCE(MAX(last_seen_at), 0) AS last_seen_at
      FROM usage_slices
      ${sessionClause}
-     GROUP BY member_id, session_id
-     ORDER BY last_seen_at DESC
-     LIMIT 50`,
+     GROUP BY member_id, device_id, session_id
+     ORDER BY last_seen_at DESC`,
   );
   const sessionRows = await (
     sessionParams.length
@@ -1688,26 +2017,38 @@ async function buildSummary(
       : sessionStatement
   ).all<Record<string, unknown>>();
 
-  const sessions: SummarySession[] = (sessionRows.results || []).map((row) => {
-    const inputTokens = numberValue(row.input_tokens);
-    const outputTokens = numberValue(row.output_tokens);
-    const cacheReadTokens = numberValue(row.cache_read_tokens);
-    const cacheCreationTokens = numberValue(row.cache_creation_tokens);
-    return {
-      sessionId: String(row.session_id || ""),
-      memberId: String(row.member_id || ""),
-      memberName: String(row.member_name || row.member_id || ""),
-      model: String(row.model || "unknown"),
-      requestCount: numberValue(row.request_count),
-      totalTokens:
-        inputTokens + outputTokens + cacheReadTokens + cacheCreationTokens,
-      totalCostUsd: numberValue(row.total_cost_usd),
-      quotaDelta5hPct: numberValue(row.quota_delta_5h_pct),
-      quotaDeltaWeeklyPct: numberValue(row.quota_delta_weekly_pct),
-      quotaDeltas: mergeQuotaDeltas(row.quota_deltas_jsons),
-      lastSeenAt: numberValue(row.last_seen_at),
-    };
-  });
+  const sessions: SummarySession[] = (sessionRows.results || [])
+    .map((row) => {
+      const inputTokens = numberValue(row.input_tokens);
+      const outputTokens = numberValue(row.output_tokens);
+      const cacheReadTokens = numberValue(row.cache_read_tokens);
+      const cacheCreationTokens = numberValue(row.cache_creation_tokens);
+      const sourceMemberId = String(row.member_id || "");
+      const resolved = resolveMemberIdentity(
+        sourceMemberId,
+        String(row.member_name || sourceMemberId),
+        mergeMap,
+      );
+      return {
+        sessionId: String(row.session_id || ""),
+        memberId: resolved.memberId,
+        memberName: resolved.memberName,
+        sourceMemberId,
+        deviceId: String(row.device_id || "default"),
+        deviceName: String(row.device_name || ""),
+        model: String(row.model || "unknown"),
+        requestCount: numberValue(row.request_count),
+        totalTokens:
+          inputTokens + outputTokens + cacheReadTokens + cacheCreationTokens,
+        totalCostUsd: numberValue(row.total_cost_usd),
+        quotaDelta5hPct: numberValue(row.quota_delta_5h_pct),
+        quotaDeltaWeeklyPct: numberValue(row.quota_delta_weekly_pct),
+        quotaDeltas: mergeQuotaDeltas(row.quota_deltas_jsons),
+        lastSeenAt: numberValue(row.last_seen_at),
+      };
+    })
+    .filter((session) => scopeAll || session.memberId === normalizedMemberId)
+    .slice(0, 50);
 
   const rangeQuotaDelta =
     useHourlyRange && windowStart !== null && windowEnd !== null
@@ -1735,6 +2076,8 @@ async function buildSummary(
     timeline,
     rangeQuotaDelta,
     ultraOverview,
+    merges: mergeRules,
+    rawMembers,
   };
 }
 
@@ -1764,6 +2107,101 @@ async function handleSummary(request: Request, env: DbEnv): Promise<Response> {
   return json(summary);
 }
 
+function normalizeMergeMemberId(value: unknown): string {
+  return parseMemberIdentity(value, value).memberId;
+}
+
+function mergeRuleCreatesCycle(
+  rules: MemberMergeRule[],
+  sourceMemberId: string,
+  targetMemberId: string,
+): boolean {
+  const map = memberMergeMap(rules);
+  let cursor = targetMemberId;
+  const seen = new Set<string>([sourceMemberId]);
+  for (let hop = 0; hop < 16; hop += 1) {
+    if (cursor === sourceMemberId) return true;
+    if (seen.has(cursor)) return false;
+    seen.add(cursor);
+    const next = map.get(cursor);
+    if (!next) return false;
+    cursor = next.targetMemberId;
+  }
+  return true;
+}
+
+async function mergeStateResponse(env: DbEnv): Promise<{
+  merges: MemberMergeRule[];
+  rawMembers: string[];
+}> {
+  const [merges, rawMembers] = await Promise.all([
+    loadMemberMerges(env),
+    loadRawMembers(env),
+  ]);
+  return { merges, rawMembers };
+}
+
+async function handleMerges(request: Request, env: DbEnv): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "GET") {
+    return json(await mergeStateResponse(env));
+  }
+  if (request.method === "POST") {
+    let payload: Record<string, unknown>;
+    try {
+      payload = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return json({ error: "invalid_json" }, 400);
+    }
+    const sourceMemberId = normalizeMergeMemberId(payload.sourceMemberId);
+    const targetMemberId = normalizeMergeMemberId(payload.targetMemberId);
+    const targetMemberName = cleanText(
+      payload.targetMemberName,
+      targetMemberId,
+      120,
+    );
+    if (!sourceMemberId || !targetMemberId) {
+      return json({ error: "sourceMemberId_and_targetMemberId_required" }, 400);
+    }
+    if (sourceMemberId === targetMemberId) {
+      return json({ error: "merge_source_equals_target" }, 400);
+    }
+    const existing = await loadMemberMerges(env);
+    if (mergeRuleCreatesCycle(existing, sourceMemberId, targetMemberId)) {
+      return json({ error: "merge_cycle_detected" }, 400);
+    }
+    await env.DB.prepare(
+      `INSERT INTO member_merges (source_member_id, target_member_id, target_member_name, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(source_member_id) DO UPDATE SET
+         target_member_id = excluded.target_member_id,
+         target_member_name = excluded.target_member_name,
+         updated_at = excluded.updated_at`,
+    )
+      .bind(sourceMemberId, targetMemberId, targetMemberName, nowSeconds())
+      .run();
+    return json({ ok: true, ...(await mergeStateResponse(env)) });
+  }
+  if (request.method === "DELETE") {
+    let sourceRaw = url.searchParams.get("sourceMemberId") || "";
+    if (!sourceRaw) {
+      try {
+        const payload = (await request.json()) as Record<string, unknown>;
+        sourceRaw = String(payload.sourceMemberId || "");
+      } catch {
+        sourceRaw = "";
+      }
+    }
+    const sourceMemberId = normalizeMergeMemberId(sourceRaw);
+    if (!sourceMemberId) return json({ error: "sourceMemberId_required" }, 400);
+    await env.DB.prepare("DELETE FROM member_merges WHERE source_member_id = ?")
+      .bind(sourceMemberId)
+      .run();
+    return json({ ok: true, ...(await mergeStateResponse(env)) });
+  }
+  return json({ error: "method_not_allowed" }, 405);
+}
+
 async function handleApi(request: Request, env: DbEnv): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") {
@@ -1783,6 +2221,9 @@ async function handleApi(request: Request, env: DbEnv): Promise<Response> {
   }
   if (url.pathname === "/api/summary" && request.method === "GET") {
     return handleSummary(request, env);
+  }
+  if (url.pathname === "/api/merges") {
+    return handleMerges(request, env);
   }
   return json({ error: "not_found" }, 404);
 }
@@ -1904,6 +2345,7 @@ const HTML = `<!doctype html>
     }
     @media (max-width: 560px) {
       .auth, .quota-grid, .summary-grid { grid-template-columns: 1fr; }
+      section .panel > div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
       .shell { width: min(100% - 20px, 1220px); padding-top: 16px; }
     }
   </style>
@@ -1989,6 +2431,22 @@ const HTML = `<!doctype html>
     </section>
 
     <section>
+      <h2>多设备合并管理</h2>
+      <div class="panel" style="padding:16px">
+        <div class="subtle" style="margin-bottom:12px">同一人多台设备：① 在 cc-switch 成员 ID 填 成员名__设备名（如 chunzhi__mac、chunzhi__pc）自动合并；② 或将已有不同成员 ID 在下方一键合并。</div>
+        <div style="display:grid;grid-template-columns:minmax(140px,1fr) auto minmax(140px,1fr) minmax(140px,1fr) auto;gap:8px;align-items:center">
+          <input list="rawMemberList" id="mergeSource" autocomplete="off" placeholder="被合并设备/ID">
+          <span class="subtle">→</span>
+          <input list="rawMemberList" id="mergeTarget" autocomplete="off" placeholder="主成员 ID">
+          <input id="mergeName" autocomplete="off" placeholder="合并后显示名（可选）">
+          <button id="mergeAdd" class="primary">添加合并</button>
+        </div>
+        <datalist id="rawMemberList"></datalist>
+        <div id="mergeList" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <section>
       <h2>最近会话</h2>
       <div class="panel table-wrap">
         <table>
@@ -2034,8 +2492,15 @@ const HTML = `<!doctype html>
       var key = apiKey();
       return key ? { "Authorization": "Bearer " + key } : {};
     }
-    async function api(path) {
-      var response = await fetch(path, { headers: authHeaders(), cache: "no-store" });
+    async function api(path, options) {
+      options = options || {};
+      var headers = Object.assign({}, authHeaders(), options.headers || {});
+      var init = { method: options.method || "GET", headers: headers, cache: "no-store" };
+      if (options.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+        init.body = JSON.stringify(options.body);
+      }
+      var response = await fetch(path, init);
       var data = await response.json().catch(function() { return {}; });
       if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
       return data;
@@ -2219,6 +2684,20 @@ const HTML = `<!doctype html>
           accountSub.style.fontWeight = "400";
           memberNameCell.appendChild(accountSub);
         }
+        var allDevices = member.devices || [];
+        var showDevices = allDevices.length > 1 || allDevices.some(function(device) {
+          return device.deviceName || device.deviceId !== "default" || device.sourceMemberId !== member.memberId;
+        });
+        if (showDevices) {
+          var deviceText = allDevices.map(function(device) {
+            var label = device.deviceName || (device.deviceId !== "default" ? device.deviceId : device.sourceMemberId);
+            return label + " (" + fmtCost(device.totalCostUsd) + ")";
+          }).join(" · ");
+          var deviceSub = el("div", "subtle", allDevices.length + " 台设备：" + deviceText);
+          deviceSub.style.fontSize = "11px";
+          deviceSub.style.fontWeight = "400";
+          memberNameCell.appendChild(deviceSub);
+        }
         tr.appendChild(memberNameCell);
         tr.appendChild(tdNumeric(fmtCost(member.totalCostUsd)));
         var share = document.createElement("td");
@@ -2260,7 +2739,14 @@ const HTML = `<!doctype html>
         var id = el("td", "", shortSession(session.sessionId || ""));
         id.title = session.sessionId || "";
         tr.appendChild(id);
-        tr.appendChild(el("td", "", session.memberName || session.memberId));
+        var sessionMemberCell = el("td", "", session.memberName || session.memberId);
+        var sessionDeviceLabel = session.deviceName || (session.deviceId && session.deviceId !== "default" ? session.deviceId : "") || (session.sourceMemberId && session.sourceMemberId !== session.memberId ? session.sourceMemberId : "");
+        if (sessionDeviceLabel) {
+          var sessionDeviceSub = el("div", "subtle", sessionDeviceLabel);
+          sessionDeviceSub.style.fontSize = "11px";
+          sessionMemberCell.appendChild(sessionDeviceSub);
+        }
+        tr.appendChild(sessionMemberCell);
         tr.appendChild(el("td", "", session.model || "unknown"));
         tr.appendChild(tdNumeric(fmtInt(session.totalTokens)));
         tr.appendChild(tdNumeric(fmtCost(session.totalCostUsd)));
@@ -2307,6 +2793,59 @@ const HTML = `<!doctype html>
       }
       return await api("/api/summary?" + params.toString());
     }
+    function renderMergeManager(data) {
+      var datalist = byId("rawMemberList");
+      clearNode(datalist);
+      (data.rawMembers || []).forEach(function(member) {
+        var option = document.createElement("option");
+        option.value = member;
+        datalist.appendChild(option);
+      });
+      var list = byId("mergeList");
+      clearNode(list);
+      var rules = data.merges || [];
+      if (!rules.length) {
+        list.appendChild(el("div", "subtle", "暂无手动合并规则"));
+        return;
+      }
+      rules.forEach(function(rule) {
+        var row = el("div", "member-pill", rule.sourceMemberId + " → " + rule.targetMemberId + (rule.targetMemberName ? "（" + rule.targetMemberName + "）" : ""));
+        row.style.marginRight = "7px";
+        row.style.marginTop = "7px";
+        var button = document.createElement("button");
+        button.textContent = "取消合并";
+        button.style.padding = "3px 7px";
+        button.style.marginLeft = "7px";
+        button.addEventListener("click", function() {
+          api("/api/merges?sourceMemberId=" + encodeURIComponent(rule.sourceMemberId), { method: "DELETE" }).then(function() {
+            refresh();
+          }).catch(function(error) {
+            setStatus(error && error.message ? error.message : String(error), true);
+          });
+        });
+        row.appendChild(button);
+        list.appendChild(row);
+      });
+    }
+    async function addMergeRule() {
+      var source = byId("mergeSource").value.trim();
+      var target = byId("mergeTarget").value.trim();
+      var name = byId("mergeName").value.trim();
+      if (!source || !target) {
+        setStatus("请填写被合并设备/ID 和主成员 ID", true);
+        return;
+      }
+      try {
+        await api("/api/merges", { method: "POST", body: { sourceMemberId: source, targetMemberId: target, targetMemberName: name } });
+        byId("mergeSource").value = "";
+        byId("mergeTarget").value = "";
+        byId("mergeName").value = "";
+        refresh();
+      } catch (error) {
+        setStatus(error && error.message ? error.message : String(error), true);
+      }
+    }
+
     function renderSummaryData(data) {
       byId("familyTitle").textContent = data.familyName || "Antigravity 家庭组用量";
       renderQuota(data.latestQuota);
@@ -2332,7 +2871,9 @@ const HTML = `<!doctype html>
       }
       windowNode.textContent = data.windowStart && data.windowEnd ? windowLabel + fmtTime(data.windowStart) + " ~ " + fmtTime(data.windowEnd) + (data.range === "current_week" ? baselineNote : "") + quotaDeltaText : "";
       var meta = byId("ultraMeta");
-      meta.textContent = data.latestQuota ? "最新配额上报：" + (data.latestQuota.reportedBy || "—") + " · " + fmtTime(data.latestQuota.capturedAt) + "（按最新上报实时更新，谷歌反刍自动同步）" : "等待最新配额上报";
+      var quotaReporter = data.latestQuota ? (data.latestQuota.reportedBy || "—") : "—";
+      if (data.latestQuota && data.latestQuota.deviceName) quotaReporter += "（" + data.latestQuota.deviceName + "）";
+      meta.textContent = data.latestQuota ? "最新配额上报：" + quotaReporter + " · " + fmtTime(data.latestQuota.capturedAt) + "（按最新上报实时更新，谷歌反刍自动同步）" : "等待最新配额上报";
       var strip = byId("allocationStrip");
       clearNode(strip);
       var membersForStrip = data.members || [];
@@ -2361,6 +2902,7 @@ const HTML = `<!doctype html>
       renderTimeline(data.timeline || []);
       renderMembers(data.members || []);
       renderSessions(data.sessions || []);
+      renderMergeManager(data);
     }
     function stopAutoRefresh() {
       if (state.autoRefreshTimer) {
@@ -2458,6 +3000,7 @@ const HTML = `<!doctype html>
       });
       byId("onlyMine").addEventListener("change", refresh);
       byId("refresh").addEventListener("click", refresh);
+      byId("mergeAdd").addEventListener("click", addMergeRule);
       byId("customApply").addEventListener("click", function() {
         var start = parseLocalInput(byId("customStart").value);
         var end = parseLocalInput(byId("customEnd").value);

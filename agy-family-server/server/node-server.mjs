@@ -16,6 +16,74 @@ const db = new DatabaseSync(SQLITE_PATH);
 db.exec("PRAGMA journal_mode = WAL;");
 db.exec("PRAGMA synchronous = NORMAL;");
 db.exec("PRAGMA busy_timeout = 5000;");
+
+function tableExists(database, name) {
+  const row = database
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(name);
+  return row !== undefined;
+}
+
+function hasColumn(database, table, column) {
+  if (!tableExists(database, table)) return false;
+  return database
+    .prepare(`PRAGMA table_info(${table})`)
+    .all()
+    .some((row) => row.name === column);
+}
+
+function migrateSqliteSchema(database) {
+  if (tableExists(database, "usage_slices") && !hasColumn(database, "usage_slices", "device_id")) {
+    database.exec("ALTER TABLE usage_slices ADD COLUMN device_id TEXT NOT NULL DEFAULT 'default';");
+    database.exec("ALTER TABLE usage_slices ADD COLUMN device_name TEXT NOT NULL DEFAULT '';");
+  }
+  if (tableExists(database, "quota_snapshots") && !hasColumn(database, "quota_snapshots", "device_id")) {
+    database.exec("ALTER TABLE quota_snapshots ADD COLUMN device_id TEXT NOT NULL DEFAULT 'default';");
+    database.exec("ALTER TABLE quota_snapshots ADD COLUMN device_name TEXT NOT NULL DEFAULT '';");
+  }
+  if (tableExists(database, "usage_hourly") && !hasColumn(database, "usage_hourly", "device_id")) {
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      database.exec(`CREATE TABLE usage_hourly_v2 (
+        member_id TEXT NOT NULL,
+        member_name TEXT NOT NULL,
+        account_key TEXT NOT NULL,
+        device_id TEXT NOT NULL DEFAULT 'default',
+        device_name TEXT NOT NULL DEFAULT '',
+        bucket_start INTEGER NOT NULL,
+        request_count INTEGER NOT NULL DEFAULT 0,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
+        total_cost_usd REAL NOT NULL DEFAULT 0,
+        session_count INTEGER NOT NULL DEFAULT 0,
+        models_json TEXT NOT NULL DEFAULT '[]',
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (member_id, account_key, device_id, bucket_start)
+      );`);
+      database.exec(`INSERT INTO usage_hourly_v2 (
+        member_id, member_name, account_key, device_id, device_name, bucket_start,
+        request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+        total_cost_usd, session_count, models_json, updated_at
+      )
+      SELECT member_id, member_name, account_key, 'default', '', bucket_start,
+        request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+        total_cost_usd, session_count, models_json, updated_at
+      FROM usage_hourly;`);
+      database.exec("DROP TABLE usage_hourly;");
+      database.exec("ALTER TABLE usage_hourly_v2 RENAME TO usage_hourly;");
+      database.exec("COMMIT");
+    } catch (error) {
+      try {
+        database.exec("ROLLBACK");
+      } catch {}
+      throw error;
+    }
+  }
+}
+
+migrateSqliteSchema(db);
 db.exec(fs.readFileSync(path.join(ROOT, "schema.sql"), "utf8"));
 
 function normalizeParam(value) {
