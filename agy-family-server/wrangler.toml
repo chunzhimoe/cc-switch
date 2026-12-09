@@ -1,0 +1,18 @@
+name = "agy-family-usage"
+main = "src/index.ts"
+compatibility_date = "2025-07-01"
+
+# 首次部署前：
+# 1. wrangler d1 create agy-family-usage
+# 2. 把输出里的 database_id 填到下面（如果账号下有多个 Cloudflare Account，可补充 account_id = "..."）
+# 3. wrangler d1 execute agy-family-usage --remote --file=schema.sql
+# 4. wrangler secret put FAMILY_API_KEY
+# FAMILY_API_KEY 是 5 位家庭成员共用的上报/查看密钥，请使用足够长的随机串。
+# 可选：取消下面 [vars] 两行注释来自定义家庭组显示名；不设置时默认“Google AI Ultra 家庭组”。
+# [vars]
+# FAMILY_NAME = "Google AI Ultra 家庭组"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "agy-family-usage"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

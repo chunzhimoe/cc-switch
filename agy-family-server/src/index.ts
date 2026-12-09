@@ -1,0 +1,2326 @@
+interface FamilyD1PreparedStatement {
+  bind(...values: unknown[]): FamilyD1PreparedStatement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
+  run(): Promise<unknown>;
+}
+
+interface FamilyD1Database {
+  prepare(query: string): FamilyD1PreparedStatement;
+  batch(statements: FamilyD1PreparedStatement[]): Promise<unknown[]>;
+}
+
+export interface Env {
+  DB: FamilyD1Database;
+  FAMILY_API_KEY?: string;
+  FAMILY_NAME?: string;
+}
+
+type SummaryRange =
+  | "current_week"
+  | "1h"
+  | "5h"
+  | "24h"
+  | "today"
+  | "7d"
+  | "30d"
+  | "all"
+  | "custom";
+
+interface UsageSliceInput {
+  memberId: string;
+  memberName: string;
+  accountKey: string;
+  dateUtc: string;
+  sessionId: string;
+  model: string;
+  requestCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  totalCostUsd: number;
+  quotaDelta5hPct: number;
+  quotaDeltaWeeklyPct: number;
+  quotaDeltas: Record<string, number>;
+  firstSeenAt: number;
+  lastSeenAt: number;
+}
+
+interface HourlyBucketInput {
+  memberId: string;
+  memberName: string;
+  accountKey: string;
+  bucketStart: number;
+  requestCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  totalCostUsd: number;
+  sessionCount: number;
+  models: string[];
+}
+
+interface TimelineMemberUsage {
+  memberId: string;
+  memberName: string;
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  sessionCount: number;
+  models: string[];
+}
+
+interface SummaryTimelineBucket {
+  bucketStart: number;
+  bucketEnd: number;
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  members: TimelineMemberUsage[];
+  source: "hourly" | "slices_fallback";
+}
+
+interface UsageActivityRow {
+  memberId: string;
+  memberName: string;
+  bucketStart: number;
+  requestCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  totalCostUsd: number;
+  sessionCount: number;
+  models: string[];
+  lastSeenAt: number;
+  source: "hourly" | "slices_fallback";
+}
+
+interface RangeQuotaDeltaTier {
+  tierName: string;
+  startUsedPct: number;
+  endUsedPct: number;
+  deltaPct: number;
+  resetsAt: string | null;
+}
+
+interface QuotaTierInput {
+  name: string;
+  utilization: number;
+  remainingPct: number;
+  resetsAt: string | null;
+}
+
+interface FamilyTotals {
+  requestCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  quotaDelta5hPct: number;
+  quotaDeltaWeeklyPct: number;
+}
+
+interface MemberWeeklyQuotaTier {
+  tierName: string;
+  accountUsedPct: number;
+  baselineUsedPct?: number;
+  trackedUsedPct?: number;
+  memberUsedPct: number;
+  memberSharePct: number;
+  resetsAt: string | null;
+  windowStart: number | null;
+}
+
+interface SummaryMember extends FamilyTotals {
+  memberId: string;
+  memberName: string;
+  costSharePct: number;
+  tokenSharePct: number;
+  sessionCount: number;
+  lastSeenAt: number;
+  weeklyQuotaTiers: MemberWeeklyQuotaTier[];
+  maxWeeklyQuotaUsedPct: number;
+}
+
+interface SummarySession {
+  sessionId: string;
+  memberId: string;
+  memberName: string;
+  model: string;
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  quotaDelta5hPct: number;
+  quotaDeltaWeeklyPct: number;
+  quotaDeltas: Record<string, number>;
+  lastSeenAt: number;
+}
+
+interface LatestQuota {
+  capturedAt: number;
+  reportedBy: string;
+  minRemainingPct: number | null;
+  tiers: QuotaTierInput[];
+}
+
+interface SummaryResponse {
+  familyName: string;
+  windowStart: number | null;
+  windowEnd: number | null;
+  accountKey: string;
+  accounts: string[];
+  range: SummaryRange;
+  generatedAt: number;
+  familyTotal: FamilyTotals;
+  members: SummaryMember[];
+  myUsage: SummaryMember | null;
+  sessions: SummarySession[];
+  latestQuota: LatestQuota | null;
+  timeline: SummaryTimelineBucket[];
+  rangeQuotaDelta?: RangeQuotaDeltaTier[];
+}
+
+const DEFAULT_FAMILY_NAME = "Google AI Ultra 家庭组";
+const MAX_SLICES_PER_REPORT = 1000;
+const MAX_SNAPSHOTS_FALLBACK = 5000;
+const MAX_HOURLY_PER_REPORT = 500;
+const MAX_TIMELINE_BUCKETS = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function textEncoder(): TextEncoder {
+  return new TextEncoder();
+}
+
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = textEncoder().encode(left);
+  const b = textEncoder().encode(right);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+function isAuthorized(request: Request, env: Env): boolean {
+  const expected = env.FAMILY_API_KEY || "";
+  if (!expected) return true;
+  const header = request.headers.get("Authorization") || "";
+  const match = /^Bearer\s+(.+)$/.exec(header);
+  return !!match && constantTimeEqual(match[1], expected);
+}
+
+function familyName(env: Env): string {
+  const configured = (env.FAMILY_NAME || "").trim();
+  return configured || DEFAULT_FAMILY_NAME;
+}
+
+function normalizeKey(value: unknown): string {
+  return typeof value === "string"
+    ? value.trim().toLowerCase().slice(0, 200)
+    : "";
+}
+
+function cleanText(
+  value: unknown,
+  fallback: string,
+  maxLength: number,
+): string {
+  if (typeof value !== "string") return fallback;
+  const cleaned = value.trim();
+  return (cleaned || fallback).slice(0, maxLength);
+}
+
+function clampNumber(value: unknown, fallback = 0): number {
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) && number > 0 ? number : fallback;
+}
+
+function clampPct(value: unknown): number {
+  return Math.min(100, clampNumber(value, 0));
+}
+
+function clampInteger(value: unknown): number {
+  return Math.floor(clampNumber(value, 0));
+}
+
+function nowSeconds(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function utcDateDaysAgo(daysAgo: number): string {
+  return new Date(Date.now() - daysAgo * DAY_MS).toISOString().slice(0, 10);
+}
+
+function rangeStart(range: SummaryRange): string | null {
+  if (range === "today") return utcDateDaysAgo(0);
+  if (range === "7d") return utcDateDaysAgo(6);
+  if (range === "30d") return utcDateDaysAgo(29);
+  return null;
+}
+
+function validRange(value: string | null): SummaryRange {
+  return value === "current_week" ||
+    value === "1h" ||
+    value === "5h" ||
+    value === "24h" ||
+    value === "custom" ||
+    value === "today" ||
+    value === "7d" ||
+    value === "30d" ||
+    value === "all"
+    ? value
+    : "7d";
+}
+
+function validDateUtc(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return false;
+  const time = Date.parse(value + "T00:00:00Z");
+  return (
+    Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value
+  );
+}
+
+function totalTokensOf(row: {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+}): number {
+  return (
+    row.inputTokens +
+    row.outputTokens +
+    row.cacheReadTokens +
+    row.cacheCreationTokens
+  );
+}
+
+async function listAccounts(env: Env): Promise<string[]> {
+  const result = await env.DB.prepare(
+    `SELECT account_key FROM usage_slices
+     UNION
+     SELECT account_key FROM quota_snapshots
+     UNION
+     SELECT account_key FROM usage_hourly
+     ORDER BY 1`,
+  ).all<{ account_key: string }>();
+  return (result.results || []).map((row) => row.account_key);
+}
+
+function sanitizeSlice(
+  value: unknown,
+  memberId: string,
+  memberName: string,
+  accountKey: string,
+  now: number,
+): UsageSliceInput | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const dateUtc = raw.dateUtc;
+  if (!validDateUtc(dateUtc)) return null;
+  const sessionId = cleanText(raw.sessionId, "", 200);
+  if (!sessionId) return null;
+
+  const quotaDeltas: Record<string, number> = {};
+  if (
+    raw.quotaDeltas &&
+    typeof raw.quotaDeltas === "object" &&
+    !Array.isArray(raw.quotaDeltas)
+  ) {
+    for (const [key, delta] of Object.entries(
+      raw.quotaDeltas as Record<string, unknown>,
+    ).slice(0, 80)) {
+      const name = key.trim().slice(0, 120);
+      if (name) quotaDeltas[name] = clampNumber(delta, 0);
+    }
+  }
+
+  const lastSeenAt = clampInteger(raw.lastSeenAt) || now;
+  const firstSeenAt = clampInteger(raw.firstSeenAt) || lastSeenAt;
+  return {
+    memberId,
+    memberName,
+    accountKey,
+    dateUtc,
+    sessionId,
+    model: cleanText(raw.model, "unknown", 200),
+    requestCount: clampInteger(raw.requestCount),
+    inputTokens: clampInteger(raw.inputTokens),
+    outputTokens: clampInteger(raw.outputTokens),
+    cacheReadTokens: clampInteger(raw.cacheReadTokens),
+    cacheCreationTokens: clampInteger(raw.cacheCreationTokens),
+    totalCostUsd: clampNumber(raw.totalCostUsd, 0),
+    quotaDelta5hPct: clampPct(raw.quotaDelta5hPct),
+    quotaDeltaWeeklyPct: clampPct(raw.quotaDeltaWeeklyPct),
+    quotaDeltas,
+    firstSeenAt,
+    lastSeenAt,
+  };
+}
+
+function sanitizeHourlyBucket(
+  value: unknown,
+  memberId: string,
+  memberName: string,
+  accountKey: string,
+  now: number,
+): HourlyBucketInput | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const rawBucket = Number(raw.bucketStart);
+  if (!Number.isFinite(rawBucket)) return null;
+  const bucketStart = Math.floor(rawBucket / 3600) * 3600;
+  if (bucketStart < 1_500_000_000 || bucketStart > now + 86400) return null;
+  const models = Array.isArray(raw.models)
+    ? Array.from(
+        new Set(
+          raw.models
+            .filter((model): model is string => typeof model === "string")
+            .map((model) => model.trim().slice(0, 120))
+            .filter(Boolean),
+        ),
+      ).slice(0, 12)
+    : [];
+  return {
+    memberId,
+    memberName,
+    accountKey,
+    bucketStart,
+    requestCount: clampInteger(raw.requestCount),
+    inputTokens: clampInteger(raw.inputTokens),
+    outputTokens: clampInteger(raw.outputTokens),
+    cacheReadTokens: clampInteger(raw.cacheReadTokens),
+    cacheCreationTokens: clampInteger(raw.cacheCreationTokens),
+    totalCostUsd: clampNumber(raw.totalCostUsd, 0),
+    sessionCount: clampInteger(raw.sessionCount),
+    models,
+  };
+}
+
+function upsertHourlyStatement(
+  env: Env,
+  bucket: HourlyBucketInput,
+  updatedAt: number,
+): FamilyD1PreparedStatement {
+  return env.DB.prepare(
+    `INSERT INTO usage_hourly (
+       member_id, member_name, account_key, bucket_start,
+       request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+       total_cost_usd, session_count, models_json, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(member_id, account_key, bucket_start) DO UPDATE SET
+       member_name = excluded.member_name,
+       request_count = excluded.request_count,
+       input_tokens = excluded.input_tokens,
+       output_tokens = excluded.output_tokens,
+       cache_read_tokens = excluded.cache_read_tokens,
+       cache_creation_tokens = excluded.cache_creation_tokens,
+       total_cost_usd = excluded.total_cost_usd,
+       session_count = excluded.session_count,
+       models_json = excluded.models_json,
+       updated_at = excluded.updated_at`,
+  ).bind(
+    bucket.memberId,
+    bucket.memberName,
+    bucket.accountKey,
+    bucket.bucketStart,
+    bucket.requestCount,
+    bucket.inputTokens,
+    bucket.outputTokens,
+    bucket.cacheReadTokens,
+    bucket.cacheCreationTokens,
+    bucket.totalCostUsd,
+    bucket.sessionCount,
+    JSON.stringify(bucket.models),
+    updatedAt,
+  );
+}
+
+function upsertSliceStatement(
+  env: Env,
+  slice: UsageSliceInput,
+  updatedAt: number,
+): FamilyD1PreparedStatement {
+  return env.DB.prepare(
+    `INSERT INTO usage_slices (
+       member_id, member_name, account_key, date_utc, session_id, model,
+       request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+       total_cost_usd, quota_delta_5h_pct, quota_delta_weekly_pct, quota_deltas_json,
+       first_seen_at, last_seen_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(member_id, account_key, date_utc, session_id) DO UPDATE SET
+       member_name = excluded.member_name,
+       model = excluded.model,
+       request_count = excluded.request_count,
+       input_tokens = excluded.input_tokens,
+       output_tokens = excluded.output_tokens,
+       cache_read_tokens = excluded.cache_read_tokens,
+       cache_creation_tokens = excluded.cache_creation_tokens,
+       total_cost_usd = excluded.total_cost_usd,
+       quota_delta_5h_pct = excluded.quota_delta_5h_pct,
+       quota_delta_weekly_pct = excluded.quota_delta_weekly_pct,
+       quota_deltas_json = excluded.quota_deltas_json,
+       first_seen_at = MIN(usage_slices.first_seen_at, excluded.first_seen_at),
+       last_seen_at = MAX(usage_slices.last_seen_at, excluded.last_seen_at),
+       updated_at = excluded.updated_at`,
+  ).bind(
+    slice.memberId,
+    slice.memberName,
+    slice.accountKey,
+    slice.dateUtc,
+    slice.sessionId,
+    slice.model,
+    slice.requestCount,
+    slice.inputTokens,
+    slice.outputTokens,
+    slice.cacheReadTokens,
+    slice.cacheCreationTokens,
+    slice.totalCostUsd,
+    slice.quotaDelta5hPct,
+    slice.quotaDeltaWeeklyPct,
+    JSON.stringify(slice.quotaDeltas),
+    slice.firstSeenAt,
+    slice.lastSeenAt,
+    updatedAt,
+  );
+}
+
+function sanitizeQuotaTiers(value: unknown): QuotaTierInput[] {
+  if (!Array.isArray(value)) return [];
+  const tiers: QuotaTierInput[] = [];
+  for (const entry of value.slice(0, 50)) {
+    if (!entry || typeof entry !== "object") continue;
+    const raw = entry as Record<string, unknown>;
+    const name = cleanText(raw.name, "", 160);
+    if (!name) continue;
+    tiers.push({
+      name,
+      utilization: clampPct(raw.utilization),
+      remainingPct: clampPct(raw.remainingPct),
+      resetsAt:
+        typeof raw.resetsAt === "string" && raw.resetsAt
+          ? raw.resetsAt.slice(0, 80)
+          : null,
+    });
+  }
+  return tiers;
+}
+
+function currentCycleCutoffForAccount(
+  latestTiers: QuotaTierInput[] | undefined,
+): number | null {
+  const starts = (latestTiers || [])
+    .filter((tier) => tier.name.endsWith("_weekly"))
+    .map((tier) => weeklyWindowForTier(tier)?.windowStart)
+    .filter((start): start is number => typeof start === "number");
+  return starts.length ? Math.min(...starts) : null;
+}
+
+async function pruneExpiredCycleData(
+  env: Env,
+  accountKey: string,
+  cycleCutoff: number,
+): Promise<void> {
+  const hourlyCutoff = Math.floor(cycleCutoff / 3600) * 3600;
+  const sentinel = await env.DB.prepare(
+    `SELECT id FROM quota_snapshots
+     WHERE account_key = ? AND captured_at < ?
+     ORDER BY captured_at DESC, id DESC
+     LIMIT 1`,
+  )
+    .bind(accountKey, cycleCutoff)
+    .first<Record<string, unknown>>();
+  const statements = [
+    env.DB.prepare(
+      "DELETE FROM usage_slices WHERE account_key = ? AND last_seen_at < ?",
+    ).bind(accountKey, cycleCutoff),
+    env.DB.prepare(
+      "DELETE FROM usage_hourly WHERE account_key = ? AND bucket_start < ?",
+    ).bind(accountKey, hourlyCutoff),
+  ];
+  if (sentinel && typeof sentinel.id === "number") {
+    statements.push(
+      env.DB.prepare(
+        `DELETE FROM quota_snapshots
+         WHERE account_key = ? AND captured_at < ? AND id != ?`,
+      ).bind(accountKey, cycleCutoff, sentinel.id),
+    );
+  } else {
+    statements.push(
+      env.DB.prepare(
+        "DELETE FROM quota_snapshots WHERE account_key = ? AND captured_at < ?",
+      ).bind(accountKey, cycleCutoff),
+    );
+  }
+  await env.DB.batch(statements);
+}
+
+async function storeQuotaSnapshot(
+  env: Env,
+  memberId: string,
+  memberName: string,
+  accountKey: string,
+  snapshot: unknown,
+  cycleCutoff: number | null = null,
+): Promise<void> {
+  if (!snapshot || typeof snapshot !== "object") return;
+  const raw = snapshot as Record<string, unknown>;
+  const tiers = sanitizeQuotaTiers(raw.tiers);
+  if (tiers.length === 0) return;
+  const capturedAt = clampInteger(raw.capturedAt) || nowSeconds();
+  const tiersJson = JSON.stringify(tiers);
+  const latest = await env.DB.prepare(
+    `SELECT captured_at, tiers_json FROM quota_snapshots
+     WHERE account_key = ?
+     ORDER BY captured_at DESC, id DESC
+     LIMIT 1`,
+  )
+    .bind(accountKey)
+    .first<Record<string, unknown>>();
+  if (
+    latest &&
+    Math.abs(capturedAt - numberValue(latest.captured_at)) < 60 &&
+    String(latest.tiers_json || "") === tiersJson
+  ) {
+    return;
+  }
+  const minRemainingPct = Math.min(...tiers.map((tier) => tier.remainingPct));
+  await env.DB.prepare(
+    `INSERT INTO quota_snapshots (account_key, member_id, member_name, tiers_json, min_remaining_pct, captured_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      accountKey,
+      memberId,
+      memberName,
+      tiersJson,
+      minRemainingPct,
+      capturedAt,
+    )
+    .run();
+  if (cycleCutoff === null) {
+    await env.DB.prepare(
+      `DELETE FROM quota_snapshots
+       WHERE account_key = ?
+         AND id NOT IN (
+           SELECT id FROM quota_snapshots
+           WHERE account_key = ?
+           ORDER BY captured_at DESC, id DESC
+           LIMIT ${MAX_SNAPSHOTS_FALLBACK}
+         )`,
+    )
+      .bind(accountKey, accountKey)
+      .run();
+  }
+}
+
+async function handleReport(request: Request, env: Env): Promise<Response> {
+  let payload: Record<string, unknown>;
+  try {
+    payload = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  if (!payload || typeof payload !== "object") {
+    return json({ error: "invalid_json" }, 400);
+  }
+
+  const memberId = normalizeKey(payload.memberId);
+  const accountKey = normalizeKey(payload.accountKey);
+  if (!memberId || !accountKey) {
+    return json({ error: "memberId_and_accountKey_required" }, 400);
+  }
+  const memberName = cleanText(payload.memberName, memberId, 120);
+  const now = nowSeconds();
+  const rawSlices = Array.isArray(payload.slices)
+    ? payload.slices.slice(0, MAX_SLICES_PER_REPORT)
+    : [];
+  const incomingTiers =
+    payload.quotaSnapshot &&
+    typeof payload.quotaSnapshot === "object" &&
+    !Array.isArray(payload.quotaSnapshot)
+      ? sanitizeQuotaTiers(
+          (payload.quotaSnapshot as Record<string, unknown>).tiers,
+        )
+      : [];
+  const latestBeforeReport = incomingTiers.length
+    ? null
+    : await loadLatestQuota(env, accountKey);
+  const cycleCutoff = currentCycleCutoffForAccount(
+    incomingTiers.length ? incomingTiers : latestBeforeReport?.tiers,
+  );
+  const statements = rawSlices
+    .map((slice) => sanitizeSlice(slice, memberId, memberName, accountKey, now))
+    .filter((slice): slice is UsageSliceInput => !!slice)
+    .filter((slice) => cycleCutoff === null || slice.lastSeenAt >= cycleCutoff)
+    .map((slice) => upsertSliceStatement(env, slice, now));
+  const hourlyStatements = (
+    Array.isArray(payload.hourlyBuckets)
+      ? payload.hourlyBuckets.slice(0, MAX_HOURLY_PER_REPORT)
+      : []
+  )
+    .map((bucket) =>
+      sanitizeHourlyBucket(bucket, memberId, memberName, accountKey, now),
+    )
+    .filter((bucket): bucket is HourlyBucketInput => !!bucket)
+    .filter(
+      (bucket) =>
+        cycleCutoff === null || bucket.bucketStart + 3600 > cycleCutoff,
+    )
+    .map((bucket) => upsertHourlyStatement(env, bucket, now));
+  if (hourlyStatements.length > 0) {
+    await env.DB.batch(hourlyStatements);
+  }
+  if (statements.length > 0) {
+    await env.DB.batch(statements);
+  }
+  await storeQuotaSnapshot(
+    env,
+    memberId,
+    memberName,
+    accountKey,
+    payload.quotaSnapshot,
+    cycleCutoff,
+  );
+  if (cycleCutoff !== null) {
+    await pruneExpiredCycleData(env, accountKey, cycleCutoff);
+  }
+
+  const [todaySummary, weeklySummary, currentWeekSummary] = await Promise.all([
+    buildSummary(env, accountKey, "today", memberId, "all"),
+    buildSummary(env, accountKey, "7d", memberId, "all"),
+    buildSummary(env, accountKey, "current_week", memberId, "all"),
+  ]);
+  return json({
+    ok: true,
+    acceptedSlices: statements.length,
+    acceptedHourlyBuckets: hourlyStatements.length,
+    todaySummary,
+    weeklySummary,
+    currentWeekSummary,
+  });
+}
+
+function numberValue(value: unknown): number {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function totalsFromRow(row: Record<string, unknown> | undefined): FamilyTotals {
+  const source = row || {};
+  const totals = {
+    requestCount: numberValue(source.request_count),
+    inputTokens: numberValue(source.input_tokens),
+    outputTokens: numberValue(source.output_tokens),
+    cacheReadTokens: numberValue(source.cache_read_tokens),
+    cacheCreationTokens: numberValue(source.cache_creation_tokens),
+    totalTokens: 0,
+    totalCostUsd: numberValue(source.total_cost_usd),
+    quotaDelta5hPct: numberValue(source.quota_delta_5h_pct),
+    quotaDeltaWeeklyPct: numberValue(source.quota_delta_weekly_pct),
+  };
+  totals.totalTokens = totalTokensOf(totals);
+  return totals;
+}
+
+function usageWhere(
+  accountKey: string,
+  minDateUtc: string | null,
+  minLastSeenAt: number | null = null,
+): { clause: string; params: Array<string | number> } {
+  const conditions: string[] = [];
+  const params: Array<string | number> = [];
+  if (accountKey !== "all") {
+    conditions.push("account_key = ?");
+    params.push(accountKey);
+  }
+  if (minLastSeenAt !== null) {
+    conditions.push("last_seen_at >= ?");
+    params.push(minLastSeenAt);
+  } else if (minDateUtc) {
+    conditions.push("date_utc >= ?");
+    params.push(minDateUtc);
+  }
+  return {
+    clause: conditions.length ? "WHERE " + conditions.join(" AND ") : "",
+    params,
+  };
+}
+
+function mergeQuotaDeltas(encoded: unknown): Record<string, number> {
+  const merged: Record<string, number> = {};
+  if (typeof encoded !== "string") return merged;
+  for (const part of encoded.split("\u001f")) {
+    if (!part) continue;
+    try {
+      const parsed = JSON.parse(part) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+        continue;
+      for (const [key, value] of Object.entries(parsed)) {
+        const numeric = Number(value);
+        if (key && Number.isFinite(numeric) && numeric >= 0) {
+          merged[key] = (merged[key] || 0) + numeric;
+        }
+      }
+    } catch {
+      // Individual malformed slices should not hide the rest of the session.
+    }
+  }
+  return merged;
+}
+
+function weeklyWindowForTier(
+  tier: QuotaTierInput,
+): { windowStart: number; windowEnd: number } | null {
+  if (!tier.resetsAt) return null;
+  const parsed = Date.parse(tier.resetsAt);
+  if (!Number.isFinite(parsed)) return null;
+  const windowEnd = Math.floor(parsed / 1000);
+  return { windowStart: windowEnd - 7 * 86400, windowEnd };
+}
+
+function tierBucket(tierName: string): "gemini" | "third_party" {
+  return tierName.includes("third_party") ? "third_party" : "gemini";
+}
+
+function modelBucket(model: string): "gemini" | "third_party" | "unknown" {
+  const normalized = model.trim().toLowerCase();
+  if (!normalized || normalized === "unknown") return "unknown";
+  if (normalized.startsWith("gemini") || normalized.startsWith("orchestrator"))
+    return "gemini";
+  return "third_party";
+}
+
+function parseModelsJson(value: unknown): string[] {
+  if (typeof value !== "string") return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function sortTimelineMembers(
+  members: Map<string, TimelineMemberUsage>,
+): TimelineMemberUsage[] {
+  return Array.from(members.values()).sort(
+    (left, right) =>
+      right.totalCostUsd - left.totalCostUsd ||
+      right.totalTokens - left.totalTokens,
+  );
+}
+
+function timelineFromActivity(
+  rows: UsageActivityRow[],
+): SummaryTimelineBucket[] {
+  const buckets = new Map<
+    number,
+    SummaryTimelineBucket & { memberMap: Map<string, TimelineMemberUsage> }
+  >();
+  for (const row of rows) {
+    let bucket = buckets.get(row.bucketStart);
+    if (!bucket) {
+      bucket = {
+        bucketStart: row.bucketStart,
+        bucketEnd: row.bucketStart + 3600,
+        requestCount: 0,
+        totalTokens: 0,
+        totalCostUsd: 0,
+        members: [],
+        source: row.source,
+        memberMap: new Map(),
+      };
+      buckets.set(row.bucketStart, bucket);
+    }
+    if (row.source === "hourly") bucket.source = "hourly";
+    const tokens = totalTokensOf(row);
+    bucket.requestCount += row.requestCount;
+    bucket.totalTokens += tokens;
+    bucket.totalCostUsd += row.totalCostUsd;
+    let member = bucket.memberMap.get(row.memberId);
+    if (!member) {
+      member = {
+        memberId: row.memberId,
+        memberName: row.memberName,
+        requestCount: 0,
+        totalTokens: 0,
+        totalCostUsd: 0,
+        sessionCount: 0,
+        models: [],
+      };
+      bucket.memberMap.set(row.memberId, member);
+    }
+    member.memberName = row.memberName || member.memberName;
+    member.requestCount += row.requestCount;
+    member.totalTokens += tokens;
+    member.totalCostUsd += row.totalCostUsd;
+    member.sessionCount += row.sessionCount;
+    member.models = Array.from(
+      new Set([...member.models, ...row.models]),
+    ).slice(0, 12);
+  }
+  return Array.from(buckets.values())
+    .sort((left, right) => left.bucketStart - right.bucketStart)
+    .slice(-MAX_TIMELINE_BUCKETS)
+    .map(({ memberMap, ...bucket }) => ({
+      ...bucket,
+      members: sortTimelineMembers(memberMap),
+    }));
+}
+
+async function loadTimelineActivity(
+  env: Env,
+  effectiveAccountKey: string,
+  tlMinBucket: number,
+  tlMaxTs: number,
+  useHourlyRange: boolean,
+  windowStart: number | null,
+  windowEnd: number | null,
+  fallbackClause: string,
+  fallbackParams: Array<string | number>,
+): Promise<{ rows: UsageActivityRow[]; timeline: SummaryTimelineBucket[] }> {
+  const memberParams: string[] = [];
+  let memberClause = "";
+  if (effectiveAccountKey !== "all") {
+    memberClause = "WHERE account_key = ?";
+    memberParams.push(effectiveAccountKey);
+  }
+  const reportedRows = await env.DB.prepare(
+    `SELECT DISTINCT member_id FROM usage_hourly ${memberClause}`,
+  );
+  const reportedResult = await (
+    memberParams.length ? reportedRows.bind(...memberParams) : reportedRows
+  ).all<Record<string, unknown>>();
+  const hourlyReportedMembers = new Set(
+    (reportedResult.results || []).map((row) => String(row.member_id || "")),
+  );
+
+  const hourlyParams: Array<string | number> = [tlMinBucket, tlMaxTs];
+  let hourlyClause = "WHERE bucket_start >= ? AND bucket_start < ?";
+  if (effectiveAccountKey !== "all") {
+    hourlyClause =
+      "WHERE account_key = ? AND bucket_start >= ? AND bucket_start < ?";
+    hourlyParams.unshift(effectiveAccountKey);
+  }
+  const hourlyRows = await env.DB.prepare(
+    `SELECT bucket_start, member_id, MAX(member_name) AS member_name,
+       COALESCE(SUM(request_count), 0) AS request_count,
+       COALESCE(SUM(input_tokens), 0) AS input_tokens,
+       COALESCE(SUM(output_tokens), 0) AS output_tokens,
+       COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+       COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
+       COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
+       COALESCE(SUM(session_count), 0) AS session_count,
+       GROUP_CONCAT(models_json, char(31)) AS models_jsons
+     FROM usage_hourly
+     ${hourlyClause}
+     GROUP BY bucket_start, member_id
+     ORDER BY bucket_start ASC`,
+  )
+    .bind(...hourlyParams)
+    .all<Record<string, unknown>>();
+  const rows: UsageActivityRow[] = (hourlyRows.results || []).map((row) => ({
+    memberId: String(row.member_id || ""),
+    memberName: String(row.member_name || row.member_id || ""),
+    bucketStart: numberValue(row.bucket_start),
+    requestCount: numberValue(row.request_count),
+    inputTokens: numberValue(row.input_tokens),
+    outputTokens: numberValue(row.output_tokens),
+    cacheReadTokens: numberValue(row.cache_read_tokens),
+    cacheCreationTokens: numberValue(row.cache_creation_tokens),
+    totalCostUsd: numberValue(row.total_cost_usd),
+    sessionCount: numberValue(row.session_count),
+    models: Array.from(
+      new Set(
+        String(row.models_jsons || "")
+          .split("\u001f")
+          .flatMap((part) => parseModelsJson(part)),
+      ),
+    ).slice(0, 12),
+    lastSeenAt: numberValue(row.bucket_start) + 3599,
+    source: "hourly",
+  }));
+
+  let sliceClause = fallbackClause;
+  let sliceParams = fallbackParams;
+  if (useHourlyRange && windowStart !== null && windowEnd !== null) {
+    const overlapConditions = ["last_seen_at >= ?", "first_seen_at <= ?"];
+    sliceParams = [windowStart, windowEnd];
+    if (effectiveAccountKey !== "all") {
+      overlapConditions.unshift("account_key = ?");
+      sliceParams.unshift(effectiveAccountKey);
+    }
+    sliceClause = "WHERE " + overlapConditions.join(" AND ");
+  }
+  const sliceRows = await env.DB.prepare(
+    `SELECT member_id, member_name, model, request_count, input_tokens, output_tokens,
+       cache_read_tokens, cache_creation_tokens, total_cost_usd, first_seen_at, last_seen_at
+     FROM usage_slices
+     ${sliceClause}`,
+  )
+    .bind(...sliceParams)
+    .all<Record<string, unknown>>();
+  for (const row of sliceRows.results || []) {
+    const memberId = String(row.member_id || "");
+    if (!memberId || hourlyReportedMembers.has(memberId)) continue;
+    const lastSeenAt = numberValue(row.last_seen_at);
+    const bucketStart = Math.floor(lastSeenAt / 3600) * 3600;
+    if (bucketStart < tlMinBucket || bucketStart >= tlMaxTs) continue;
+    rows.push({
+      memberId,
+      memberName: String(row.member_name || memberId),
+      bucketStart,
+      requestCount: numberValue(row.request_count),
+      inputTokens: numberValue(row.input_tokens),
+      outputTokens: numberValue(row.output_tokens),
+      cacheReadTokens: numberValue(row.cache_read_tokens),
+      cacheCreationTokens: numberValue(row.cache_creation_tokens),
+      totalCostUsd: numberValue(row.total_cost_usd),
+      sessionCount: 1,
+      models: [String(row.model || "unknown")].filter(Boolean),
+      lastSeenAt,
+      source: "slices_fallback",
+    });
+  }
+  rows.sort((left, right) => left.bucketStart - right.bucketStart);
+  return { rows, timeline: timelineFromActivity(rows) };
+}
+
+function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
+  familyTotal: FamilyTotals;
+  members: SummaryMember[];
+} {
+  const familyTotal: FamilyTotals = {
+    requestCount: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    totalTokens: 0,
+    totalCostUsd: 0,
+    quotaDelta5hPct: 0,
+    quotaDeltaWeeklyPct: 0,
+  };
+  const byMember = new Map<string, SummaryMember>();
+  for (const row of rows) {
+    familyTotal.requestCount += row.requestCount;
+    familyTotal.inputTokens += row.inputTokens;
+    familyTotal.outputTokens += row.outputTokens;
+    familyTotal.cacheReadTokens += row.cacheReadTokens;
+    familyTotal.cacheCreationTokens += row.cacheCreationTokens;
+    familyTotal.totalCostUsd += row.totalCostUsd;
+    let member = byMember.get(row.memberId);
+    if (!member) {
+      member = {
+        memberId: row.memberId,
+        memberName: row.memberName,
+        requestCount: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        totalTokens: 0,
+        totalCostUsd: 0,
+        costSharePct: 0,
+        tokenSharePct: 0,
+        quotaDelta5hPct: 0,
+        quotaDeltaWeeklyPct: 0,
+        sessionCount: 0,
+        lastSeenAt: 0,
+        weeklyQuotaTiers: [],
+        maxWeeklyQuotaUsedPct: 0,
+      };
+      byMember.set(row.memberId, member);
+    }
+    member.memberName = row.memberName || member.memberName;
+    member.requestCount += row.requestCount;
+    member.inputTokens += row.inputTokens;
+    member.outputTokens += row.outputTokens;
+    member.cacheReadTokens += row.cacheReadTokens;
+    member.cacheCreationTokens += row.cacheCreationTokens;
+    member.totalCostUsd += row.totalCostUsd;
+    member.sessionCount += row.sessionCount;
+    member.lastSeenAt = Math.max(member.lastSeenAt, row.lastSeenAt);
+  }
+  familyTotal.totalTokens = totalTokensOf(familyTotal);
+  const members = Array.from(byMember.values());
+  for (const member of members) {
+    member.totalTokens = totalTokensOf(member);
+    member.costSharePct =
+      familyTotal.totalCostUsd > 0
+        ? (member.totalCostUsd / familyTotal.totalCostUsd) * 100
+        : 0;
+    member.tokenSharePct =
+      familyTotal.totalTokens > 0
+        ? (member.totalTokens / familyTotal.totalTokens) * 100
+        : 0;
+  }
+  members.sort(
+    (left, right) =>
+      right.totalCostUsd - left.totalCostUsd ||
+      right.totalTokens - left.totalTokens,
+  );
+  return { familyTotal, members };
+}
+
+function parseSnapshotRow(
+  row: Record<string, unknown> | null,
+): { capturedAt: number; tiers: QuotaTierInput[] } | null {
+  if (!row) return null;
+  let tiers: QuotaTierInput[] = [];
+  try {
+    tiers = sanitizeQuotaTiers(JSON.parse(String(row.tiers_json || "[]")));
+  } catch {
+    tiers = [];
+  }
+  return { capturedAt: numberValue(row.captured_at), tiers };
+}
+
+async function loadSnapshotAt(
+  env: Env,
+  effectiveAccountKey: string,
+  whereTime: string,
+  timeParams: number[],
+  order: "ASC" | "DESC",
+): Promise<{ capturedAt: number; tiers: QuotaTierInput[] } | null> {
+  const params: Array<string | number> = [...timeParams];
+  let accountClause = "";
+  if (effectiveAccountKey !== "all") {
+    accountClause =
+      effectiveAccountKey && whereTime ? "account_key = ? AND " : "";
+    params.unshift(effectiveAccountKey);
+  }
+  const statement = env.DB.prepare(
+    `SELECT captured_at, tiers_json FROM quota_snapshots
+     WHERE ${accountClause}${whereTime}
+     ORDER BY captured_at ${order}, id ${order}
+     LIMIT 1`,
+  );
+  return parseSnapshotRow(
+    await statement.bind(...params).first<Record<string, unknown>>(),
+  );
+}
+
+async function computeRangeQuotaDelta(
+  env: Env,
+  effectiveAccountKey: string,
+  windowStart: number,
+  windowEnd: number,
+): Promise<RangeQuotaDeltaTier[] | undefined> {
+  let startSnap = await loadSnapshotAt(
+    env,
+    effectiveAccountKey,
+    "captured_at >= ? AND captured_at <= ?",
+    [windowStart, windowEnd],
+    "ASC",
+  );
+  if (!startSnap || startSnap.capturedAt > windowStart + 900) {
+    const before = await loadSnapshotAt(
+      env,
+      effectiveAccountKey,
+      "captured_at < ? AND captured_at >= ?",
+      [windowStart, windowStart - 7200],
+      "DESC",
+    );
+    if (before) startSnap = before;
+  }
+  const endSnap = await loadSnapshotAt(
+    env,
+    effectiveAccountKey,
+    "captured_at >= ? AND captured_at <= ?",
+    [windowStart, windowEnd],
+    "DESC",
+  );
+  if (!startSnap || !endSnap || endSnap.capturedAt <= startSnap.capturedAt)
+    return undefined;
+  const deltas: RangeQuotaDeltaTier[] = [];
+  for (const endTier of endSnap.tiers) {
+    const startTier = startSnap.tiers.find(
+      (tier) =>
+        tier.name === endTier.name &&
+        (!tier.resetsAt ||
+          !endTier.resetsAt ||
+          tier.resetsAt === endTier.resetsAt),
+    );
+    if (!startTier) continue;
+    const deltaPct = endTier.utilization - startTier.utilization;
+    if (Math.abs(deltaPct) > 0.000001) {
+      deltas.push({
+        tierName: endTier.name,
+        startUsedPct: startTier.utilization,
+        endUsedPct: endTier.utilization,
+        deltaPct,
+        resetsAt: endTier.resetsAt,
+      });
+    }
+  }
+  return deltas.length ? deltas : undefined;
+}
+
+async function loadLatestQuota(
+  env: Env,
+  effectiveAccountKey: string,
+): Promise<LatestQuota | null> {
+  const quotaParams: string[] = [];
+  let quotaClause = "";
+  if (effectiveAccountKey !== "all") {
+    quotaClause = "WHERE account_key = ?";
+    quotaParams.push(effectiveAccountKey);
+  }
+  const quotaStatement = env.DB.prepare(
+    `SELECT member_name, tiers_json, min_remaining_pct, captured_at
+     FROM quota_snapshots
+     ${quotaClause}
+     ORDER BY captured_at DESC, id DESC
+     LIMIT 1`,
+  );
+  const quotaRow = await (
+    quotaParams.length ? quotaStatement.bind(...quotaParams) : quotaStatement
+  ).first<Record<string, unknown>>();
+  if (!quotaRow) return null;
+  let tiers: QuotaTierInput[] = [];
+  try {
+    tiers = sanitizeQuotaTiers(JSON.parse(String(quotaRow.tiers_json || "[]")));
+  } catch {
+    tiers = [];
+  }
+  return {
+    capturedAt: numberValue(quotaRow.captured_at),
+    reportedBy: String(quotaRow.member_name || ""),
+    minRemainingPct:
+      quotaRow.min_remaining_pct === null ||
+      quotaRow.min_remaining_pct === undefined
+        ? null
+        : numberValue(quotaRow.min_remaining_pct),
+    tiers: tiers.map((tier) => ({
+      name: tier.name,
+      utilization: tier.utilization,
+      remainingPct: tier.remainingPct,
+      resetsAt: tier.resetsAt,
+    })),
+  };
+}
+
+async function buildSummary(
+  env: Env,
+  requestedAccountKey: string,
+  range: SummaryRange,
+  memberId?: string,
+  scope?: string,
+  startAt?: number | null,
+  endAt?: number | null,
+): Promise<SummaryResponse> {
+  const accounts = await listAccounts(env);
+  const accountKey = requestedAccountKey || accounts[0] || "";
+  const effectiveAccountKey = accountKey || "all";
+  const latestQuota = await loadLatestQuota(env, effectiveAccountKey);
+  const now = nowSeconds();
+  let minDateUtc = rangeStart(range);
+  let minLastSeenAt: number | null = null;
+  let windowStart: number | null = null;
+  let windowEnd: number | null = null;
+  let useHourlyRange = false;
+  if (range === "current_week") {
+    const windows = (latestQuota?.tiers || [])
+      .filter((tier) => tier.name.endsWith("_weekly"))
+      .map((tier) => ({ tier, window: weeklyWindowForTier(tier) }))
+      .filter(
+        (
+          entry,
+        ): entry is {
+          tier: QuotaTierInput;
+          window: { windowStart: number; windowEnd: number };
+        } => entry.window !== null,
+      )
+      .sort((a, b) => a.window.windowStart - b.window.windowStart);
+    if (windows.length > 0) {
+      windowStart = windows[0].window.windowStart;
+      windowEnd = windows[0].window.windowEnd;
+      minLastSeenAt = windowStart;
+      minDateUtc = null;
+    } else {
+      minDateUtc = utcDateDaysAgo(6);
+    }
+  }
+  const validStartAt =
+    startAt !== null &&
+    startAt !== undefined &&
+    Number.isFinite(startAt) &&
+    startAt >= 1_500_000_000
+      ? Math.floor(startAt)
+      : null;
+  const validEndAt =
+    endAt !== null &&
+    endAt !== undefined &&
+    Number.isFinite(endAt) &&
+    endAt >= 1_500_000_000
+      ? Math.floor(endAt)
+      : null;
+  if (range === "custom" || (validStartAt !== null && validEndAt !== null)) {
+    range = "custom";
+    if (validStartAt !== null && validEndAt !== null) {
+      windowStart = Math.min(validStartAt, validEndAt);
+      windowEnd = Math.max(validStartAt, validEndAt);
+    } else {
+      windowStart = now - 24 * 3600;
+      windowEnd = now;
+    }
+    useHourlyRange = true;
+    minDateUtc = null;
+    minLastSeenAt = null;
+  } else if (range === "1h" || range === "5h" || range === "24h") {
+    const hours = range === "1h" ? 1 : range === "5h" ? 5 : 24;
+    windowStart = now - hours * 3600;
+    windowEnd = now;
+    useHourlyRange = true;
+    minDateUtc = null;
+    minLastSeenAt = null;
+  }
+
+  const { clause, params } = usageWhere(
+    effectiveAccountKey,
+    minDateUtc,
+    minLastSeenAt,
+  );
+  const bind = (sql: string) => {
+    const statement = env.DB.prepare(sql);
+    return params.length ? statement.bind(...params) : statement;
+  };
+
+  const totalsRow = await bind(
+    `SELECT
+       COALESCE(SUM(request_count), 0) AS request_count,
+       COALESCE(SUM(input_tokens), 0) AS input_tokens,
+       COALESCE(SUM(output_tokens), 0) AS output_tokens,
+       COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+       COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
+       COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
+       COALESCE(SUM(quota_delta_5h_pct), 0) AS quota_delta_5h_pct,
+       COALESCE(SUM(quota_delta_weekly_pct), 0) AS quota_delta_weekly_pct
+     FROM usage_slices
+     ${clause}`,
+  ).first<Record<string, unknown>>();
+  let familyTotal = totalsFromRow(totalsRow || undefined);
+
+  const memberRows = await bind(
+    `SELECT
+       member_id,
+       MAX(member_name) AS member_name,
+       COALESCE(SUM(request_count), 0) AS request_count,
+       COALESCE(SUM(input_tokens), 0) AS input_tokens,
+       COALESCE(SUM(output_tokens), 0) AS output_tokens,
+       COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+       COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
+       COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
+       COALESCE(SUM(quota_delta_5h_pct), 0) AS quota_delta_5h_pct,
+       COALESCE(SUM(quota_delta_weekly_pct), 0) AS quota_delta_weekly_pct,
+       COUNT(DISTINCT session_id) AS session_count,
+       COALESCE(MAX(last_seen_at), 0) AS last_seen_at
+     FROM usage_slices
+     ${clause}
+     GROUP BY member_id
+     ORDER BY total_cost_usd DESC`,
+  ).all<Record<string, unknown>>();
+
+  let members: SummaryMember[] = (memberRows.results || []).map((row) => {
+    const totals = totalsFromRow(row);
+    return {
+      ...totals,
+      memberId: String(row.member_id || ""),
+      memberName: String(row.member_name || row.member_id || ""),
+      costSharePct:
+        familyTotal.totalCostUsd > 0
+          ? (totals.totalCostUsd / familyTotal.totalCostUsd) * 100
+          : 0,
+      tokenSharePct:
+        familyTotal.totalTokens > 0
+          ? (totals.totalTokens / familyTotal.totalTokens) * 100
+          : 0,
+      sessionCount: numberValue(row.session_count),
+      lastSeenAt: numberValue(row.last_seen_at),
+      weeklyQuotaTiers: [],
+      maxWeeklyQuotaUsedPct: 0,
+    };
+  });
+
+  let tlMinBucket: number;
+  let tlMaxTs: number;
+  if (useHourlyRange && windowStart !== null && windowEnd !== null) {
+    tlMinBucket = Math.floor(windowStart / 3600) * 3600;
+    tlMaxTs = windowEnd > windowStart ? windowEnd : tlMinBucket + 3600;
+  } else if (range === "current_week" && windowStart !== null) {
+    tlMinBucket = Math.floor(windowStart / 3600) * 3600;
+    tlMaxTs = windowEnd ?? now + 3600;
+  } else if (minDateUtc) {
+    tlMinBucket = Math.floor(Date.parse(minDateUtc + "T00:00:00Z") / 1000);
+    tlMaxTs = now + 3600;
+  } else {
+    tlMinBucket = now - 30 * 86400;
+    tlMaxTs = now + 3600;
+  }
+  const { rows: activityRows, timeline } = await loadTimelineActivity(
+    env,
+    effectiveAccountKey,
+    tlMinBucket,
+    tlMaxTs,
+    useHourlyRange,
+    windowStart,
+    windowEnd,
+    clause,
+    params,
+  );
+  if (useHourlyRange) {
+    const aggregated = aggregateMembersFromActivity(activityRows);
+    familyTotal = aggregated.familyTotal;
+    members = aggregated.members;
+  }
+
+  const weeklyTiers = (latestQuota?.tiers || []).filter((tier) =>
+    tier.name.endsWith("_weekly"),
+  );
+  if (weeklyTiers.length > 0) {
+    const tierWindows = weeklyTiers.map((tier) => {
+      const parsed = weeklyWindowForTier(tier);
+      const fallbackEnd = now;
+      const windowEnd = parsed?.windowEnd ?? fallbackEnd;
+      const windowStart = parsed?.windowStart ?? windowEnd - 7 * 86400;
+      return { tier, windowStart, windowEnd };
+    });
+    const minimumWindowStart = Math.min(
+      ...tierWindows.map((entry) => entry.windowStart),
+    );
+    const weeklyParams: Array<string | number> = [minimumWindowStart];
+    let weeklyClause = "WHERE last_seen_at >= ?";
+    if (effectiveAccountKey !== "all") {
+      weeklyClause = "WHERE account_key = ? AND last_seen_at >= ?";
+      weeklyParams.unshift(effectiveAccountKey);
+    }
+    const weeklyRows = await env.DB.prepare(
+      `SELECT member_id, model, total_cost_usd,
+         input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens AS tokens,
+         last_seen_at
+       FROM usage_slices
+       ${weeklyClause}`,
+    )
+      .bind(...weeklyParams)
+      .all<Record<string, unknown>>();
+    const rows = (weeklyRows.results || []).map((row) => ({
+      memberId: String(row.member_id || ""),
+      model: String(row.model || "unknown"),
+      cost: numberValue(row.total_cost_usd),
+      tokens: numberValue(row.tokens),
+      lastSeenAt: numberValue(row.last_seen_at),
+    }));
+
+    const earliestParams: string[] = [];
+    let earliestClause = "";
+    if (effectiveAccountKey !== "all") {
+      earliestClause = "WHERE account_key = ?";
+      earliestParams.push(effectiveAccountKey);
+    }
+    const earliestStatement = env.DB.prepare(
+      `SELECT captured_at, tiers_json
+       FROM quota_snapshots
+       ${earliestClause}
+       ORDER BY captured_at ASC, id ASC
+       LIMIT 1`,
+    );
+    const earliestRow = await (
+      earliestParams.length
+        ? earliestStatement.bind(...earliestParams)
+        : earliestStatement
+    ).first<Record<string, unknown>>();
+    let earliestSnapshot: {
+      capturedAt: number;
+      tiers: QuotaTierInput[];
+    } | null = null;
+    if (earliestRow) {
+      let earliestTiers: QuotaTierInput[] = [];
+      try {
+        earliestTiers = sanitizeQuotaTiers(
+          JSON.parse(String(earliestRow.tiers_json || "[]")),
+        );
+      } catch {
+        earliestTiers = [];
+      }
+      earliestSnapshot = {
+        capturedAt: numberValue(earliestRow.captured_at),
+        tiers: earliestTiers,
+      };
+    }
+
+    for (const {
+      tier,
+      windowStart: tierWindowStart,
+      windowEnd: tierWindowEnd,
+    } of tierWindows) {
+      const rowsInWindow = rows.filter(
+        (row) =>
+          row.lastSeenAt >= tierWindowStart && row.lastSeenAt < tierWindowEnd,
+      );
+      const bucket = tierBucket(tier.name);
+      const bucketRows = rowsInWindow.filter(
+        (row) => modelBucket(row.model) === bucket,
+      );
+      const unknownRows = rowsInWindow.filter(
+        (row) => modelBucket(row.model) === "unknown",
+      );
+      const shareRows = bucketRows.length > 0 ? bucketRows : unknownRows;
+      const totalCost = shareRows.reduce((sum, row) => sum + row.cost, 0);
+      const totalTokens = shareRows.reduce((sum, row) => sum + row.tokens, 0);
+      for (const member of members) {
+        const mine = shareRows.filter(
+          (row) => row.memberId === member.memberId,
+        );
+        const memberCost = mine.reduce((sum, row) => sum + row.cost, 0);
+        const memberTokens = mine.reduce((sum, row) => sum + row.tokens, 0);
+        const share =
+          totalCost > 0
+            ? memberCost / totalCost
+            : totalTokens > 0
+              ? memberTokens / totalTokens
+              : 0;
+        const trackingBeforeWindow =
+          earliestSnapshot !== null &&
+          earliestSnapshot.capturedAt < tierWindowStart;
+        const earliestMatchingTier = trackingBeforeWindow
+          ? null
+          : earliestSnapshot?.tiers.find(
+              (candidate) =>
+                candidate.name === tier.name &&
+                (!candidate.resetsAt ||
+                  !tier.resetsAt ||
+                  candidate.resetsAt === tier.resetsAt),
+            );
+        const baselineUsedPct = trackingBeforeWindow
+          ? 0
+          : (earliestMatchingTier?.utilization ?? 0);
+        const trackedUsedPct = clampPct(
+          Math.max(0, tier.utilization - baselineUsedPct),
+        );
+        member.weeklyQuotaTiers.push({
+          tierName: tier.name,
+          accountUsedPct: tier.utilization,
+          baselineUsedPct,
+          trackedUsedPct,
+          memberUsedPct: clampPct(trackedUsedPct * share),
+          memberSharePct: share * 100,
+          resetsAt: tier.resetsAt,
+          windowStart: tierWindowStart,
+        });
+      }
+    }
+    for (const member of members) {
+      member.maxWeeklyQuotaUsedPct = Math.max(
+        0,
+        ...member.weeklyQuotaTiers.map((tier) => tier.memberUsedPct),
+      );
+    }
+  }
+
+  const normalizedMemberId = normalizeKey(memberId);
+  const myUsage = normalizedMemberId
+    ? members.find((member) => member.memberId === normalizedMemberId) || null
+    : null;
+
+  const sessionParams: Array<string | number> = [];
+  const sessionConditions: string[] = [];
+  if (effectiveAccountKey !== "all") {
+    sessionConditions.push("account_key = ?");
+    sessionParams.push(effectiveAccountKey);
+  }
+  if (useHourlyRange && windowStart !== null && windowEnd !== null) {
+    sessionConditions.push("last_seen_at >= ?", "first_seen_at <= ?");
+    sessionParams.push(windowStart, windowEnd);
+  } else if (minLastSeenAt !== null) {
+    sessionConditions.push("last_seen_at >= ?");
+    sessionParams.push(minLastSeenAt);
+  } else if (minDateUtc) {
+    sessionConditions.push("date_utc >= ?");
+    sessionParams.push(minDateUtc);
+  }
+  const scopeAll = scope === "all" || !normalizedMemberId;
+  if (!scopeAll) {
+    sessionConditions.push("member_id = ?");
+    sessionParams.push(normalizedMemberId);
+  }
+  const sessionClause = sessionConditions.length
+    ? "WHERE " + sessionConditions.join(" AND ")
+    : "";
+  const sessionStatement = env.DB.prepare(
+    `SELECT
+       member_id,
+       MAX(member_name) AS member_name,
+       session_id,
+       MAX(model) AS model,
+       COALESCE(SUM(request_count), 0) AS request_count,
+       COALESCE(SUM(input_tokens), 0) AS input_tokens,
+       COALESCE(SUM(output_tokens), 0) AS output_tokens,
+       COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+       COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
+       COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
+       COALESCE(SUM(quota_delta_5h_pct), 0) AS quota_delta_5h_pct,
+       COALESCE(SUM(quota_delta_weekly_pct), 0) AS quota_delta_weekly_pct,
+       GROUP_CONCAT(quota_deltas_json, char(31)) AS quota_deltas_jsons,
+       COALESCE(MAX(last_seen_at), 0) AS last_seen_at
+     FROM usage_slices
+     ${sessionClause}
+     GROUP BY member_id, session_id
+     ORDER BY last_seen_at DESC
+     LIMIT 50`,
+  );
+  const sessionRows = await (
+    sessionParams.length
+      ? sessionStatement.bind(...sessionParams)
+      : sessionStatement
+  ).all<Record<string, unknown>>();
+
+  const sessions: SummarySession[] = (sessionRows.results || []).map((row) => {
+    const inputTokens = numberValue(row.input_tokens);
+    const outputTokens = numberValue(row.output_tokens);
+    const cacheReadTokens = numberValue(row.cache_read_tokens);
+    const cacheCreationTokens = numberValue(row.cache_creation_tokens);
+    return {
+      sessionId: String(row.session_id || ""),
+      memberId: String(row.member_id || ""),
+      memberName: String(row.member_name || row.member_id || ""),
+      model: String(row.model || "unknown"),
+      requestCount: numberValue(row.request_count),
+      totalTokens:
+        inputTokens + outputTokens + cacheReadTokens + cacheCreationTokens,
+      totalCostUsd: numberValue(row.total_cost_usd),
+      quotaDelta5hPct: numberValue(row.quota_delta_5h_pct),
+      quotaDeltaWeeklyPct: numberValue(row.quota_delta_weekly_pct),
+      quotaDeltas: mergeQuotaDeltas(row.quota_deltas_jsons),
+      lastSeenAt: numberValue(row.last_seen_at),
+    };
+  });
+
+  const rangeQuotaDelta =
+    useHourlyRange && windowStart !== null && windowEnd !== null
+      ? await computeRangeQuotaDelta(
+          env,
+          effectiveAccountKey,
+          windowStart,
+          windowEnd,
+        )
+      : undefined;
+
+  return {
+    familyName: familyName(env),
+    windowStart,
+    windowEnd,
+    accountKey: effectiveAccountKey,
+    accounts,
+    range,
+    generatedAt: nowSeconds(),
+    familyTotal,
+    members,
+    myUsage,
+    sessions,
+    latestQuota,
+    timeline,
+    rangeQuotaDelta,
+  };
+}
+
+async function handleSummary(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const range = validRange(url.searchParams.get("range"));
+  const rawAccount = url.searchParams.get("accountKey");
+  const accountKey =
+    rawAccount === "all" ? "all" : normalizeKey(rawAccount || "");
+  const memberId = normalizeKey(url.searchParams.get("memberId") || "");
+  const scope = url.searchParams.get("scope") || "";
+  const parseUnixParam = (name: string): number | null => {
+    const raw = url.searchParams.get(name);
+    if (!raw) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? Math.floor(value) : null;
+  };
+  const summary = await buildSummary(
+    env,
+    accountKey,
+    range,
+    memberId,
+    scope,
+    parseUnixParam("startAt"),
+    parseUnixParam("endAt"),
+  );
+  return json(summary);
+}
+
+async function handleApi(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+  if (url.pathname === "/api/health" && request.method === "GET") {
+    return json({ ok: true, familyName: familyName(env) });
+  }
+  if (!isAuthorized(request, env)) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  if (url.pathname === "/api/accounts" && request.method === "GET") {
+    return json({ accounts: await listAccounts(env) });
+  }
+  if (url.pathname === "/api/report" && request.method === "POST") {
+    return handleReport(request, env);
+  }
+  if (url.pathname === "/api/summary" && request.method === "GET") {
+    return handleSummary(request, env);
+  }
+  return json({ error: "not_found" }, 404);
+}
+
+const HTML = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antigravity 家庭组用量</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f7fb;
+      --panel: rgba(255, 255, 255, 0.9);
+      --panel-border: rgba(20, 30, 55, 0.1);
+      --text: #182033;
+      --muted: #687086;
+      --accent: #5268dc;
+      --accent-soft: rgba(82, 104, 220, 0.12);
+      --green: #18a058;
+      --amber: #d99000;
+      --red: #d64545;
+      --shadow: 0 16px 50px rgba(25, 35, 70, 0.09);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #10131b;
+        --panel: rgba(26, 30, 43, 0.9);
+        --panel-border: rgba(255, 255, 255, 0.09);
+        --text: #edf1f8;
+        --muted: #9aa4b8;
+        --accent: #8296ff;
+        --accent-soft: rgba(130, 150, 255, 0.16);
+        --shadow: 0 16px 50px rgba(0, 0, 0, 0.24);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at top left, rgba(82, 104, 220, 0.16), transparent 34rem),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    .shell { width: min(1220px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 48px; }
+    .hero { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; margin-bottom: 20px; }
+    h1 { margin: 0 0 7px; font-size: clamp(26px, 4vw, 40px); letter-spacing: -0.04em; }
+    h2 { margin: 0 0 14px; font-size: 18px; }
+    .subtle { color: var(--muted); }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+    }
+    .auth { padding: 14px; display: grid; grid-template-columns: minmax(190px, 1.2fr) minmax(150px, 0.8fr) auto auto auto; gap: 10px; align-items: center; margin-bottom: 18px; }
+    input, select {
+      width: 100%; border: 1px solid var(--panel-border); border-radius: 12px;
+      background: transparent; padding: 10px 12px; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    button {
+      border: 0; border-radius: 12px; padding: 10px 14px; cursor: pointer;
+      background: var(--accent-soft); color: var(--accent); font-weight: 650; white-space: nowrap;
+    }
+    button.active, button.primary { background: var(--accent); color: white; }
+    .range { display: flex; gap: 7px; flex-wrap: wrap; }
+    .range button { padding: 9px 11px; }
+    .toggle { display: flex; align-items: center; gap: 7px; color: var(--muted); white-space: nowrap; }
+    .toggle input { width: auto; }
+    #status { min-height: 22px; margin: 4px 0 16px; color: var(--muted); }
+    #status.error { color: var(--red); }
+    section { margin-top: 18px; }
+    .quota-grid, .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .card { padding: 17px; }
+    .card .label { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+    .card .value { font-size: 26px; font-weight: 760; letter-spacing: -0.03em; }
+    .card .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+    .meter { height: 8px; border-radius: 999px; overflow: hidden; background: var(--accent-soft); margin-top: 13px; }
+    .meter > span { display: block; height: 100%; width: 0%; border-radius: inherit; background: var(--green); transition: width .3s ease; }
+    .meter.amber > span { background: var(--amber); }
+    .meter.red > span { background: var(--red); }
+    .table-wrap { overflow-x: auto; padding: 7px; }
+    table { width: 100%; border-collapse: collapse; min-width: 820px; }
+    th, td { padding: 13px 12px; text-align: left; border-bottom: 1px solid var(--panel-border); }
+    th { color: var(--muted); font-size: 12px; font-weight: 650; }
+    tr:last-child td { border-bottom: 0; }
+    td.numeric, th.numeric { text-align: right; }
+    .member-name { font-weight: 700; }
+    .mini-meter { width: 120px; height: 7px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
+    .mini-meter span { display: block; height: 100%; background: var(--accent); }
+    .empty { padding: 28px; text-align: center; color: var(--muted); }
+    .custom-range { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; padding: 12px; }
+    .custom-range[hidden] { display: none; }
+    .custom-range input { min-width: 205px; }
+    .custom-presets { display: flex; flex-wrap: wrap; gap: 7px; width: 100%; }
+    .custom-presets button { border: 1px solid var(--panel-border); background: transparent; color: var(--text); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+    .custom-presets button:hover { border-color: var(--accent); color: var(--accent); }
+    .timeline-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .legend-pill, .member-pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; background: var(--accent-soft); padding: 4px 8px; font-size: 12px; }
+    .timeline-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--panel-border); }
+    .timeline-row:first-child { border-top: 0; }
+    .timeline-hour { color: var(--accent); cursor: pointer; font-weight: 700; }
+    .timeline-hour:hover { text-decoration: underline; }
+    .timeline-bar { height: 9px; display: flex; overflow: hidden; border-radius: 999px; background: var(--accent-soft); margin-bottom: 7px; }
+    .timeline-segment { height: 100%; min-width: 2px; }
+    .timeline-members { display: flex; flex-wrap: wrap; gap: 6px; }
+    .fallback-badge { color: var(--amber); font-size: 11px; margin-left: 4px; }
+    @media (max-width: 760px) { .timeline-row { grid-template-columns: 1fr; } }
+    @media (max-width: 940px) {
+      .auth { grid-template-columns: 1fr 1fr; }
+      .quota-grid, .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero { flex-direction: column; }
+    }
+    @media (max-width: 560px) {
+      .auth, .quota-grid, .summary-grid { grid-template-columns: 1fr; }
+      .shell { width: min(100% - 20px, 1220px); padding-top: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="hero">
+      <div>
+        <h1 id="familyTitle">Antigravity 家庭组用量</h1>
+        <div class="subtle">家庭成员共享配额、费用与会话消耗的一页式仪表盘</div>
+      </div>
+    </div>
+
+    <div class="panel auth">
+      <input id="apiKey" type="password" autocomplete="off" placeholder="API Key（保存在本机浏览器）">
+      <input id="memberId" autocomplete="off" placeholder="我是谁：成员 ID（可选）">
+      <select id="accountSelect" aria-label="账号">
+        <option value="all">全部账号</option>
+      </select>
+      <div class="range" aria-label="时间范围">
+        <button data-range="current_week" class="active">本重置周期</button>
+        <button data-range="1h">近 1 小时</button>
+        <button data-range="5h">近 5 小时</button>
+        <button data-range="24h">近 24 小时</button>
+        <button data-range="today">今日</button>
+        <button data-range="7d">近 7 天</button>
+        <button data-range="30d">近 30 天</button>
+        <button data-range="all">全部</button>
+        <button data-range="custom">自定义时段</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">
+        <label class="toggle"><input id="onlyMine" type="checkbox">只看自己</label>
+        <button id="refresh" class="primary">刷新</button>
+      </div>
+    </div>
+    <div id="customRangeBar" class="panel custom-range" hidden>
+      <input id="customStart" type="datetime-local" aria-label="开始时间">
+      <span class="subtle">~</span>
+      <input id="customEnd" type="datetime-local" aria-label="结束时间">
+      <button id="customApply" class="primary">查询时段</button>
+      <div class="custom-presets">
+        <button data-preset="1h">过去 1 小时</button>
+        <button data-preset="3h">过去 3 小时</button>
+        <button data-preset="5h">过去 5 小时</button>
+        <button data-preset="today">今天 00:00–现在</button>
+        <button data-preset="yesterday">昨天全天</button>
+      </div>
+    </div>
+    <div id="status"></div>
+    <div id="windowRange" class="subtle"></div>
+
+    <section>
+      <h2>最新剩余配额</h2>
+      <div id="quotaCards" class="quota-grid"></div>
+    </section>
+
+    <section>
+      <h2>汇总</h2>
+      <div id="summaryCards" class="summary-grid"></div>
+    </section>
+
+    <section>
+      <h2>时段活跃分布（该时段谁在用）</h2>
+      <div class="panel">
+        <div id="timelineLegend" class="timeline-legend"></div>
+        <div id="timelineList" class="timeline-list"></div>
+        <div id="timelineEmpty" class="empty" hidden>当前选定范围内暂无时段活跃记录</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>成员明细</h2>
+      <div class="panel table-wrap">
+        <table>
+          <thead><tr>
+            <th>成员</th><th class="numeric">费用</th><th>占比</th><th class="numeric">Token</th><th class="numeric">会话数</th><th class="numeric">5h 额度</th><th class="numeric">周额度</th><th class="numeric">本周额度已用</th><th>最近活跃</th>
+          </tr></thead>
+          <tbody id="memberRows"></tbody>
+        </table>
+        <div id="memberEmpty" class="empty" hidden>还没有成员用量</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>最近会话</h2>
+      <div class="panel table-wrap">
+        <table>
+          <thead><tr>
+            <th>会话</th><th>成员</th><th>模型</th><th class="numeric">Token</th><th class="numeric">费用</th><th class="numeric">5h %</th><th class="numeric">周 %</th><th>最后活跃</th>
+          </tr></thead>
+          <tbody id="sessionRows"></tbody>
+        </table>
+        <div id="sessionEmpty" class="empty" hidden>还没有会话用量</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    var state = { range: "current_week", accountKey: "all", customStart: null, customEnd: null };
+    var numberFormat = new Intl.NumberFormat("zh-CN");
+
+    function byId(id) { return document.getElementById(id); }
+    function clearNode(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+    function el(tag, className, text) {
+      var node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+    function fmtInt(value) { return numberFormat.format(Math.round(Number(value) || 0)); }
+    function fmtCost(value) { return "$" + (Number(value) || 0).toFixed(4); }
+    function fmtPct(value) { return (Number(value) || 0).toFixed(1) + "%"; }
+    function fmtTime(seconds) {
+      if (!seconds) return "—";
+      return new Date(seconds * 1000).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    }
+    function shortSession(id) { return id.length > 12 ? id.slice(0, 8) + "…" : id; }
+    function setStatus(message, isError) {
+      var status = byId("status");
+      status.textContent = message || "";
+      status.className = isError ? "error" : "";
+    }
+    function apiKey() { return byId("apiKey").value.trim(); }
+    function memberId() { return byId("memberId").value.trim().toLowerCase(); }
+    function authHeaders() {
+      var key = apiKey();
+      return key ? { "Authorization": "Bearer " + key } : {};
+    }
+    async function api(path) {
+      var response = await fetch(path, { headers: authHeaders(), cache: "no-store" });
+      var data = await response.json().catch(function() { return {}; });
+      if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
+      return data;
+    }
+    function tierName(name) {
+      var names = {
+        "agy_gemini_five_hour": "Gemini 5 小时",
+        "agy_gemini_weekly": "Gemini 每周",
+        "agy_gemini_argon_weekly": "Gemini Argon 每周",
+        "agy_claude_gpt_five_hour": "Claude/GPT 5 小时",
+        "agy_claude_gpt_weekly": "Claude/GPT 每周"
+      };
+      return names[name] || name.replace(/^agy_/, "").replace(/_/g, " ");
+    }
+    function resetCountdown(iso) {
+      if (!iso) return "重置时间未知";
+      var end = Date.parse(iso);
+      if (!Number.isFinite(end)) return "重置时间未知";
+      var diff = end - Date.now();
+      if (diff <= 0) return "已到重置时间";
+      var hours = Math.floor(diff / 3600000);
+      var days = Math.floor(hours / 24);
+      if (days > 0) return days + " 天 " + (hours % 24) + " 小时后重置";
+      var minutes = Math.max(1, Math.floor((diff % 3600000) / 60000));
+      return hours + " 小时 " + minutes + " 分钟后重置";
+    }
+    function meter(percent) {
+      var outer = el("div", "meter");
+      if (percent <= 20) outer.classList.add("red");
+      else if (percent <= 50) outer.classList.add("amber");
+      var inner = el("span");
+      inner.style.width = Math.max(0, Math.min(100, percent)) + "%";
+      outer.appendChild(inner);
+      return outer;
+    }
+    function smallMeter(percent) {
+      var outer = el("div", "mini-meter");
+      var inner = el("span");
+      inner.style.width = Math.max(0, Math.min(100, percent)) + "%";
+      outer.appendChild(inner);
+      return outer;
+    }
+    function card(label, value, note) {
+      var node = el("div", "panel card");
+      node.appendChild(el("div", "label", label));
+      node.appendChild(el("div", "value", value));
+      if (note) node.appendChild(el("div", "note", note));
+      return node;
+    }
+    function renderQuota(latestQuota) {
+      var container = byId("quotaCards");
+      clearNode(container);
+      if (!latestQuota || !latestQuota.tiers || latestQuota.tiers.length === 0) {
+        container.appendChild(card("配额快照", "暂无", "等待第一位成员上报配额"));
+        return;
+      }
+      latestQuota.tiers.forEach(function(tier) {
+        var remaining = Number(tier.remainingPct) || 0;
+        var node = card(tierName(tier.name), fmtPct(remaining), "已用 " + fmtPct(tier.utilization) + " · " + resetCountdown(tier.resetsAt));
+        node.appendChild(meter(remaining));
+        container.appendChild(node);
+      });
+    }
+    function renderSummary(data) {
+      var container = byId("summaryCards");
+      clearNode(container);
+      var total = data.familyTotal || {};
+      var mine = data.myUsage;
+      container.appendChild(card("家庭组总费用", fmtCost(total.totalCostUsd), fmtInt(total.requestCount) + " 次请求"));
+      container.appendChild(card("总 Token", fmtInt(total.totalTokens), "输入 " + fmtInt(total.inputTokens) + " · 输出 " + fmtInt(total.outputTokens)));
+      container.appendChild(card("我的费用", mine ? fmtCost(mine.totalCostUsd) : "—", mine ? "占家庭 " + fmtPct(mine.costSharePct) : "填写成员 ID 后显示"));
+      container.appendChild(card("我的额度消耗", mine ? fmtPct(mine.quotaDeltaWeeklyPct) : "—", mine ? "近范围 5h " + fmtPct(mine.quotaDelta5hPct) + " · 周 " + fmtPct(mine.quotaDeltaWeeklyPct) : "按上报切片累计"));
+    }
+    function tdNumeric(text) {
+      var td = el("td", "numeric", text);
+      return td;
+    }
+    var memberPalette = ["#5268dc", "#18a058", "#d99000", "#d64545", "#8b5cf6", "#0891b2", "#db2777", "#64748b"];
+    function memberColor(memberId, index) {
+      var key = String(memberId || "");
+      var hash = 0;
+      for (var i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+      return memberPalette[(hash + (Number(index) || 0)) % memberPalette.length];
+    }
+    function localInputValue(date) {
+      function pad(value) { return String(value).padStart(2, "0"); }
+      return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + "T" + pad(date.getHours()) + ":" + pad(date.getMinutes());
+    }
+    function parseLocalInput(value) {
+      var time = new Date(value).getTime();
+      return Number.isFinite(time) ? Math.floor(time / 1000) : null;
+    }
+    function setCustomInputs(start, end) {
+      state.customStart = start;
+      state.customEnd = end;
+      byId("customStart").value = localInputValue(new Date(start * 1000));
+      byId("customEnd").value = localInputValue(new Date(end * 1000));
+    }
+    function initializeCustomInputs() {
+      var now = Math.floor(Date.now() / 1000);
+      if (!state.customStart || !state.customEnd) setCustomInputs(now - 3 * 3600, now);
+    }
+    function applyCustomRange(start, end) {
+      if (!start || !end) return;
+      setCustomInputs(Math.min(start, end), Math.max(start, end));
+      state.range = "custom";
+      Array.prototype.forEach.call(document.querySelectorAll("[data-range]"), function(button) {
+        button.classList.toggle("active", button.getAttribute("data-range") === "custom");
+      });
+      byId("customRangeBar").hidden = false;
+      refresh();
+    }
+    function renderTimeline(timeline) {
+      var list = byId("timelineList");
+      var legend = byId("timelineLegend");
+      clearNode(list);
+      clearNode(legend);
+      var buckets = (timeline || []).slice().sort(function(a, b) { return b.bucketStart - a.bucketStart; });
+      byId("timelineEmpty").hidden = buckets.length > 0;
+      var memberIds = [];
+      buckets.forEach(function(bucket) {
+        (bucket.members || []).forEach(function(member) {
+          if (memberIds.indexOf(member.memberId) < 0) memberIds.push(member.memberId);
+        });
+      });
+      memberIds.forEach(function(id, index) {
+        var pill = el("span", "legend-pill", "● " + id);
+        pill.style.color = memberColor(id, index);
+        legend.appendChild(pill);
+      });
+      var maxCost = Math.max.apply(null, [0].concat(buckets.map(function(bucket) { return Number(bucket.totalCostUsd) || 0; })));
+      buckets.forEach(function(bucket) {
+        var row = el("div", "timeline-row");
+        var hour = el("div", "timeline-hour", fmtTime(bucket.bucketStart) + "–" + new Date(bucket.bucketEnd * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }));
+        hour.title = "点击查询这一小时";
+        hour.addEventListener("click", function() { applyCustomRange(bucket.bucketStart, bucket.bucketEnd); });
+        row.appendChild(hour);
+        var middle = el("div");
+        var bar = el("div", "timeline-bar");
+        var scale = maxCost > 0 ? (Number(bucket.totalCostUsd) || 0) / maxCost : 0;
+        bar.style.width = Math.max(6, scale * 100) + "%";
+        var totalCost = Number(bucket.totalCostUsd) || 0;
+        (bucket.members || []).forEach(function(member) {
+          var segment = document.createElement("span");
+          segment.className = "timeline-segment";
+          segment.style.background = memberColor(member.memberId, memberIds.indexOf(member.memberId));
+          segment.style.width = totalCost > 0 ? Math.max(2, ((Number(member.totalCostUsd) || 0) / totalCost) * 100) + "%" : "2px";
+          bar.appendChild(segment);
+        });
+        middle.appendChild(bar);
+        var pills = el("div", "timeline-members");
+        (bucket.members || []).forEach(function(member) {
+          var share = totalCost > 0 ? ((Number(member.totalCostUsd) || 0) / totalCost) * 100 : 0;
+          var pill = el("span", "member-pill", "● " + (member.memberName || member.memberId) + " " + fmtCost(member.totalCostUsd) + " (" + share.toFixed(0) + "%) · " + fmtInt(member.requestCount) + "次");
+          pill.style.color = memberColor(member.memberId, memberIds.indexOf(member.memberId));
+          if (bucket.source === "slices_fallback") pill.appendChild(el("span", "fallback-badge", "会话推算"));
+          pills.appendChild(pill);
+        });
+        middle.appendChild(pills);
+        row.appendChild(middle);
+        row.appendChild(el("div", "subtle", fmtCost(bucket.totalCostUsd) + " · " + fmtInt(bucket.totalTokens) + " tok"));
+        list.appendChild(row);
+      });
+    }
+    function renderMembers(members) {
+      var body = byId("memberRows");
+      clearNode(body);
+      byId("memberEmpty").hidden = members.length > 0;
+      members.forEach(function(member) {
+        var tr = document.createElement("tr");
+        tr.appendChild(el("td", "member-name", member.memberName || member.memberId));
+        tr.appendChild(tdNumeric(fmtCost(member.totalCostUsd)));
+        var share = document.createElement("td");
+        share.appendChild(el("div", "", fmtPct(member.costSharePct)));
+        share.appendChild(smallMeter(member.costSharePct));
+        tr.appendChild(share);
+        tr.appendChild(tdNumeric(fmtInt(member.totalTokens)));
+        tr.appendChild(tdNumeric(fmtInt(member.sessionCount)));
+        tr.appendChild(tdNumeric(fmtPct(member.quotaDelta5hPct)));
+        tr.appendChild(tdNumeric(fmtPct(member.quotaDeltaWeeklyPct)));
+        var weekly = document.createElement("td");
+        weekly.className = "numeric";
+        weekly.appendChild(el("div", "", fmtPct(member.maxWeeklyQuotaUsedPct)));
+        if ((member.maxWeeklyQuotaUsedPct || 0) >= 20) {
+          var cap = el("span", "", "≥20%");
+          cap.style.color = "var(--red)";
+          cap.style.fontWeight = "700";
+          weekly.appendChild(cap);
+        }
+        if (member.weeklyQuotaTiers && member.weeklyQuotaTiers.length > 0) {
+          var detail = member.weeklyQuotaTiers.map(function(tier) {
+            return (tier.tierName.indexOf("third_party") >= 0 ? "3P" : "Gemini") + " " + fmtPct(tier.memberUsedPct);
+          }).join(" · ");
+          var sub = el("div", "subtle", detail);
+          sub.style.fontSize = "11px";
+          weekly.appendChild(sub);
+        }
+        tr.appendChild(weekly);
+        tr.appendChild(el("td", "", fmtTime(member.lastSeenAt)));
+        body.appendChild(tr);
+      });
+    }
+    function renderSessions(sessions) {
+      var body = byId("sessionRows");
+      clearNode(body);
+      byId("sessionEmpty").hidden = sessions.length > 0;
+      sessions.forEach(function(session) {
+        var tr = document.createElement("tr");
+        var id = el("td", "", shortSession(session.sessionId || ""));
+        id.title = session.sessionId || "";
+        tr.appendChild(id);
+        tr.appendChild(el("td", "", session.memberName || session.memberId));
+        tr.appendChild(el("td", "", session.model || "unknown"));
+        tr.appendChild(tdNumeric(fmtInt(session.totalTokens)));
+        tr.appendChild(tdNumeric(fmtCost(session.totalCostUsd)));
+        tr.appendChild(tdNumeric(fmtPct(session.quotaDelta5hPct)));
+        tr.appendChild(tdNumeric(fmtPct(session.quotaDeltaWeeklyPct)));
+        tr.appendChild(el("td", "", fmtTime(session.lastSeenAt)));
+        body.appendChild(tr);
+      });
+    }
+    async function loadAccounts() {
+      var data = await api("/api/accounts");
+      var accounts = data.accounts || [];
+      var select = byId("accountSelect");
+      var saved = localStorage.getItem("agyFamilyAccountKey") || "";
+      var previous = (select.value && select.value !== "all" ? select.value : "") || (state.accountKey && state.accountKey !== "all" ? state.accountKey : "") || saved;
+      clearNode(select);
+      if (accounts.length === 0) {
+        var empty = document.createElement("option");
+        empty.value = "all";
+        empty.textContent = "暂无已上报账号";
+        select.appendChild(empty);
+      } else {
+        accounts.forEach(function(account) {
+          var option = document.createElement("option");
+          option.value = account;
+          option.textContent = account;
+          select.appendChild(option);
+        });
+      }
+      select.value = previous;
+      if (!select.value) select.value = accounts[0] || "all";
+      state.accountKey = select.value;
+      if (state.accountKey && state.accountKey !== "all") {
+        localStorage.setItem("agyFamilyAccountKey", state.accountKey);
+      }
+    }
+    async function loadSummary() {
+      var params = new URLSearchParams();
+      params.set("range", state.range);
+      params.set("accountKey", state.accountKey || "all");
+      if (memberId()) params.set("memberId", memberId());
+      if (!byId("onlyMine").checked) params.set("scope", "all");
+      if (state.range === "custom" && state.customStart && state.customEnd) {
+        params.set("startAt", String(state.customStart));
+        params.set("endAt", String(state.customEnd));
+      }
+      var data = await api("/api/summary?" + params.toString());
+      byId("familyTitle").textContent = data.familyName || "Antigravity 家庭组用量";
+      renderQuota(data.latestQuota);
+      var windowNode = byId("windowRange");
+      var baselineTier = null;
+      (data.members || []).forEach(function(member) {
+        (member.weeklyQuotaTiers || []).forEach(function(tier) {
+          if (!baselineTier && Number(tier.baselineUsedPct) > 0.05) baselineTier = tier;
+        });
+      });
+      if (!baselineTier && data.myUsage) {
+        (data.myUsage.weeklyQuotaTiers || []).forEach(function(tier) {
+          if (!baselineTier && Number(tier.baselineUsedPct) > 0.05) baselineTier = tier;
+        });
+      }
+      var baselineNote = baselineTier ? "（本周期接入前已用 " + fmtPct(baselineTier.baselineUsedPct) + "，个人额度仅按接入后新增 " + fmtPct(baselineTier.trackedUsedPct) + " 分摊；下个重置周期起从 0% 起算）" : "";
+      var windowLabel = data.range === "current_week" ? "当前周窗口：" : "查询时段：";
+      var quotaDeltaText = "";
+      if (data.rangeQuotaDelta && data.rangeQuotaDelta.length > 0) {
+        quotaDeltaText = " · 时段配额变化：" + data.rangeQuotaDelta.map(function(tier) {
+          return tier.tierName + " " + fmtPct(tier.startUsedPct) + "→" + fmtPct(tier.endUsedPct) + " (" + (tier.deltaPct >= 0 ? "+" : "") + fmtPct(tier.deltaPct) + ")";
+        }).join("，");
+      }
+      windowNode.textContent = data.windowStart && data.windowEnd ? windowLabel + fmtTime(data.windowStart) + " ~ " + fmtTime(data.windowEnd) + (data.range === "current_week" ? baselineNote : "") + quotaDeltaText : "";
+      renderSummary(data);
+      renderTimeline(data.timeline || []);
+      renderMembers(data.members || []);
+      renderSessions(data.sessions || []);
+    }
+    async function refresh() {
+      setStatus("正在刷新…", false);
+      try {
+        await loadAccounts();
+        await loadSummary();
+        setStatus("已更新 " + new Date().toLocaleTimeString("zh-CN"), false);
+      } catch (error) {
+        var message = error && error.message ? error.message : String(error);
+        setStatus(message === "unauthorized" ? "API Key 不正确或尚未填写" : message, true);
+      }
+    }
+    function bindControls() {
+      byId("apiKey").value = localStorage.getItem("agyFamilyApiKey") || "";
+      byId("memberId").value = localStorage.getItem("agyFamilyMemberId") || "";
+      byId("apiKey").addEventListener("input", function() {
+        localStorage.setItem("agyFamilyApiKey", byId("apiKey").value.trim());
+      });
+      byId("memberId").addEventListener("input", function() {
+        localStorage.setItem("agyFamilyMemberId", byId("memberId").value.trim());
+        refresh();
+      });
+      byId("accountSelect").addEventListener("change", function() {
+        state.accountKey = byId("accountSelect").value;
+        refresh();
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-range]"), function(button) {
+        button.addEventListener("click", function() {
+          state.range = button.getAttribute("data-range");
+          byId("customRangeBar").hidden = state.range !== "custom";
+          if (state.range === "custom") initializeCustomInputs();
+          Array.prototype.forEach.call(document.querySelectorAll("[data-range]"), function(other) {
+            other.classList.toggle("active", other === button);
+          });
+          refresh();
+        });
+      });
+      byId("onlyMine").addEventListener("change", refresh);
+      byId("refresh").addEventListener("click", refresh);
+      byId("customApply").addEventListener("click", function() {
+        var start = parseLocalInput(byId("customStart").value);
+        var end = parseLocalInput(byId("customEnd").value);
+        applyCustomRange(start, end);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-preset]"), function(button) {
+        button.addEventListener("click", function() {
+          var preset = button.getAttribute("data-preset");
+          var now = Math.floor(Date.now() / 1000);
+          var start = now - 3 * 3600;
+          var end = now;
+          if (preset === "1h") start = now - 3600;
+          if (preset === "5h") start = now - 5 * 3600;
+          if (preset === "today") {
+            var day = new Date(); day.setHours(0, 0, 0, 0); start = Math.floor(day.getTime() / 1000);
+          }
+          if (preset === "yesterday") {
+            var yesterday = new Date(); yesterday.setHours(0, 0, 0, 0); yesterday.setDate(yesterday.getDate() - 1);
+            start = Math.floor(yesterday.getTime() / 1000); end = start + 86400;
+          }
+          applyCustomRange(start, end);
+        });
+      });
+      initializeCustomInputs();
+    }
+    bindControls();
+    refresh();
+  </script>
+</body>
+</html>`;
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname.startsWith("/api/")) {
+        return await handleApi(request, env);
+      }
+      if (url.pathname === "/" && request.method === "GET") {
+        return new Response(HTML, {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+      return new Response("Not found", { status: 404 });
+    } catch (error) {
+      console.error("agy-family-usage request failed", error);
+      return json({ error: "internal_error" }, 500);
+    }
+  },
+};

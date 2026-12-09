@@ -4,7 +4,8 @@
   "ignore": [
     "src/components/ui/**",
     "scripts/generate-download-manifest.mjs",
-    "scripts/rewrite-updater-manifest.mjs"
+    "scripts/rewrite-updater-manifest.mjs",
+    "agy-family-server/**"
   ],
   "ignoreDependencies": ["@vitest/coverage-v8"]
 }
