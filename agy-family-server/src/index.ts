@@ -1936,7 +1936,7 @@ const HTML = `<!doctype html>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end">
         <label class="toggle"><input id="onlyMine" type="checkbox">只看自己</label>
-        <label class="toggle"><input id="autoRefresh" type="checkbox" checked>5s 自动刷新</label>
+        <label class="toggle"><input id="autoRefresh" type="checkbox" checked>1 分钟自动刷新</label>
         <button id="refresh" class="primary">刷新</button>
       </div>
     </div>
@@ -2003,7 +2003,7 @@ const HTML = `<!doctype html>
   </main>
 
   <script>
-    var AUTO_REFRESH_MS = 5000;
+    var AUTO_REFRESH_MS = 60000;
     var state = { range: "current_week", accountKey: "all", customStart: null, customEnd: null, autoRefresh: true, autoRefreshTimer: null, inFlight: 0, refreshSeq: 0, authFailed: false, renderedAccountsKey: null };
     var numberFormat = new Intl.NumberFormat("zh-CN");
 
@@ -2392,7 +2392,7 @@ const HTML = `<!doctype html>
           syncAccountSelect(data.accounts);
         }
         renderSummaryData(data);
-        setStatus("已更新 " + new Date().toLocaleTimeString("zh-CN") + (state.autoRefresh ? "（每 5 秒自动刷新）" : ""), false);
+        setStatus("已更新 " + new Date().toLocaleTimeString("zh-CN") + (state.autoRefresh ? "（每 1 分钟自动刷新）" : ""), false);
       } catch (error) {
         if (seq !== state.refreshSeq) return;
         var message = error && error.message ? error.message : String(error);
