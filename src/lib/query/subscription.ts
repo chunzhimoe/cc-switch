@@ -538,3 +538,30 @@ export function useClaudeDefaultPlan(enabled: boolean) {
     retry: false,
   });
 }
+
+/**
+ * Factory（Droid）官方账号的额度（按授权中心账号 ID）。OAuth 账号的令牌后端自己续期，
+ * API Key 不续期；授权中心那一行和 Droid 官方卡共用同一份缓存。
+ */
+export function useFactoryAccountQuota(
+  accountId: string,
+  options: UseCodexOauthQuotaOptions = {},
+) {
+  const {
+    enabled = true,
+    autoQuery = false,
+    autoQueryIntervalMinutes = 5,
+  } = options;
+  const policy = useQuotaPolicy();
+  const autoAllowed = policy.autoAllowed;
+  const query = useQuery({
+    queryKey: ["factory_oauth", "quota", accountId],
+    queryFn: () => subscriptionApi.getFactoryAccountQuota(accountId),
+    enabled: autoAllowed && enabled,
+    ...autoRefetch(autoAllowed && autoQuery, autoQueryIntervalMinutes),
+    staleTime: REFETCH_INTERVAL,
+    retry: 1,
+  });
+
+  return useQuotaKeepLastGood(query, accountId, policy);
+}

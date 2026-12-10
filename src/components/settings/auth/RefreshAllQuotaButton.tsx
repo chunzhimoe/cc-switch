@@ -28,6 +28,7 @@ const QUOTA_SERVICES = new Set([
   "kimi_oauth",
   "agy_oauth",
   "codebuddy_oauth",
+  "factory_oauth",
 ]);
 
 /**

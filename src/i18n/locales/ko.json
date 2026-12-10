@@ -1062,6 +1062,7 @@
     "browsePlaceholderDsh": "예: /home/<사용자 이름>/.dsh",
     "browsePlaceholderZcode": "예: /home/<사용자 이름>/.zcode",
     "browsePlaceholderDroid": "예: /home/<사용자 이름>/.factory",
+    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "디렉터리 찾아보기",
     "resetDefault": "기본 디렉터리로 재설정(저장 후 적용)",
     "checkForUpdates": "업데이트 확인",
@@ -1255,6 +1256,7 @@
   "apps": {
     "claude": "Claude",
     "droid": "Factory Droid",
+    "amp": "Amp",
     "claudeCode": "Claude Code",
     "claudeDesktop": "Claude Desktop",
     "claude-desktop": "Claude Desktop",
@@ -4608,7 +4610,10 @@
       "kimiMonthlyTotal": "월 총량",
       "kimiMonthlyCode": "월 코딩",
       "credits": "크레딧",
-      "copilotPremium": "크레딧"
+      "copilotPremium": "크레딧",
+      "droidCoreFiveHour": "Core 5시간",
+      "droidCoreSevenDay": "Core 주간",
+      "droidCoreThirtyDay": "Core 30일"
     },
     "fiveHour": "5시간",
     "sevenDay": "주간",
@@ -4632,6 +4637,9 @@
     "kimiMonthlyCode": "월간 코딩",
     "credits": "크레딧",
     "copilotPremium": "크레딧",
+    "droidCoreFiveHour": "Droid Core 5시간",
+    "droidCoreSevenDay": "Droid Core 주간",
+    "droidCoreThirtyDay": "Droid Core 30일",
     "copilotCompletions": "코드 완성",
     "copilotChat": "채팅",
     "copilotCount": "총 {{total}}개 중 {{remaining}}개 남음",
@@ -4695,6 +4703,7 @@
     "agyDesktopHelp": "Antigravity 데스크톱 앱은 자체 업데이트되므로 여기에서 설치하거나 제거할 수 없습니다. ~/.gemini/config 아래의 MCP, Skills, 프롬프트 설정을 Antigravity CLI와 공유하며 사이드바의 Antigravity 항목도 함께 사용합니다.",
     "zcodeHelp": "ZCode는 데스크톱 앱이라 여기서 설치하거나 업그레이드할 수 없으며 자체 업데이트합니다. CC Switch는 설정 파일(~/.zcode/v2/provider_config.json)로 연결합니다.",
     "droidHelp": "Droid는 Factory 설치 프로그램으로 설치·업데이트합니다(brew install --cask droid 또는 curl -fsSL https://app.factory.ai/cli | sh). CC Switch는 ~/.factory/settings.json(사용자 지정 모델)과 ~/.factory/mcp.json으로 연결합니다.",
+    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads.",
     "desktopUnsupported": "이 시스템에서는 지원되지 않습니다",
     "desktopConnected": "연결됨",
     "desktopNotConnected": "연결되지 않음",
@@ -5500,6 +5509,7 @@
       "agyHelp": "Antigravity 데스크톱과 CLI(agy)가 공유하는 공식 로그인입니다. 한 번에 하나의 계정만 로그인할 수 있습니다. '전환'을 선택하면 선택한 계정이 기록되고 데스크톱 앱 상태가 정리되며, Antigravity를 다시 열면 적용됩니다. '계정 추가'는 터미널에서 agy를 실행하며 로그인을 마치면 자동으로 추가됩니다. agy가 설치되어 있지 않아도 데스크톱 앱이 설치되어 있다면 데스크톱 앱이 열리니 거기서 로그인하세요. 사용량은 수동 새로고침 시에만 agy 자체 /usage로 조회하므로 현재 로그인된 계정만 확인할 수 있고, 다른 계정은 캐시된 마지막 값을 표시합니다.",
       "codebuddyHelp": "CodeBuddy의 공식 로그인입니다(중국 사이트와 국제 사이트 모두). 계정을 전환하려면 계정의 ‘…’ 메뉴에서 ‘CodeBuddy에서 이 계정 사용’을 선택하거나, 공급자 목록에서 해당 계정에 연결된 \"CodeBuddy 공식 로그인\" 카드의 추가를 클릭하세요. \"계정 추가\"는 터미널에서 codebuddy를 열고, 로그인을 마치면 계정을 여기에 추가합니다. CodeBuddy가 이미 로그인되어 있으면 잠시 로그아웃되며, 중단하면 원래 로그인을 복원할 수 있습니다. 토큰은 CodeBuddy가 직접 갱신합니다.",
       "workbuddyHelp": "WorkBuddy 데스크톱 앱의 공식 로그인입니다. CC Switch는 사용자를 대신해 WorkBuddy에 로그인할 수 없으며, 현재 로그인된 계정의 로그인 파일 전체를 스냅샷으로 저장합니다. 계정을 전환하려면 계정의 ‘…’ 메뉴에서 ‘WorkBuddy에서 이 계정 사용’을 선택하거나, 공급자 목록에서 해당 계정에 연결된 ‘WorkBuddy 공식 로그인’ 카드의 ‘추가’를 클릭하세요. ‘추가됨’ 상태인 공식 카드는 동시에 하나만 유지됩니다. 스냅샷은 이 컴퓨터에서만 사용할 수 있으며 클라우드로 동기화되지 않습니다.",
+      "factoryHelp": "Factory accounts used to query Droid official quota. Add account uses the same device-code sign-in as the Droid CLI, and CC Switch refreshes the token itself. You can also add a Factory API key (fk-…). The default account is the one the Droid official card queries. Tokens stay on this computer and do not change Droid's own sign-in.",
       "claudeHelpTerminal": "Claude Code 공식 구독 계정(Pro / Max / Team)입니다. 설정에서 Claude 설정 디렉터리를 별도로 지정한 경우, 카드를 전환해도 Claude Code의 로그인 계정은 바뀌지 않습니다. Claude 공식 공급자 카드에서 계정을 선택한 다음, 해당 카드의 ‘터미널 열기’를 이용하세요.",
       "claudeHelpWsl": "Claude Code 공식 구독 계정(Pro / Max / Team)입니다. Claude 설정 디렉터리가 WSL에 있는 경우는 아직 지원하지 않습니다. 추후 지원할 예정입니다.",
       "claudeHelp": "Claude Code 공식 구독 계정(Pro / Max / Team)입니다. Claude 공식 공급자 카드에서 계정을 선택하고 해당 카드로 전환하면 Claude Code의 로그인 계정이 즉시 해당 계정으로 바뀝니다. 여러 계정을 동시에 사용하려면 각 카드의 ‘터미널 열기’를 이용하세요. 로그인 토큰은 이 컴퓨터에만 보관되며 업로드되거나 갱신되지 않고, 계정도 로그아웃되지 않습니다. 처음 전환할 때 Claude Code에 현재 로그인된 계정이 자동으로 추가됩니다. 계정을 전환하면 Remote Control 연결이 끊기며 프롬프트 캐시를 다시 생성해야 합니다."
@@ -5539,6 +5549,16 @@
       "linkCopied": "로그인 링크를 복사했습니다.",
       "linkNote": "로그인 링크를 복사했습니다. 원하는 브라우저에서 링크를 열고 로그인 후 접근을 허용하면 이 화면이 자동으로 업데이트됩니다.",
       "linkCodeNote": "로그인 링크를 복사했습니다. 원하는 브라우저에서 링크를 열고 인증 코드를 입력하세요. 완료하면 이 화면이 자동으로 업데이트됩니다. {{service}}의 이용 약관을 확인하세요."
+    },
+    "factory": {
+      "kindApiKey": "API Key",
+      "kindOauth": "OAuth",
+      "reauthNote": "Sign-in expired. Sign in again.",
+      "statusLoadFailed": "Couldn't load Factory accounts. Try again.",
+      "empty": "No Factory account yet. Add one in the browser, or paste an API key below.",
+      "apiKeyPlaceholder": "Paste a Factory API key (fk-…)",
+      "addApiKey": "Add API key",
+      "removeNote": "Removes only the copy stored in CC Switch. Factory and Droid stay signed in."
     },
     "toast": {
       "added": "{{service}} 계정을 추가했습니다.",

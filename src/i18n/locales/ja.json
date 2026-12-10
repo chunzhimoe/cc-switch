@@ -1066,6 +1066,7 @@
     "browsePlaceholderDsh": "例: /home/<your-username>/.dsh",
     "browsePlaceholderZcode": "例: /home/<your-username>/.zcode",
     "browsePlaceholderDroid": "例: /home/<your-username>/.factory",
+    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "ディレクトリを選択",
     "resetDefault": "デフォルトに戻す（保存後に反映）",
     "checkForUpdates": "アップデートを確認",
@@ -1265,6 +1266,7 @@
     "hermes": "Hermes",
     "windsurf": "Windsurf",
     "droid": "Factory Droid",
+    "amp": "Amp",
     "pi": "Pi",
     "mcode": "MiniMax Code",
     "workbuddy": "WorkBuddy",
@@ -4694,7 +4696,10 @@
       "kimiMonthlyTotal": "月合計",
       "kimiMonthlyCode": "月コード",
       "credits": "クレジット",
-      "copilotPremium": "Credits"
+      "copilotPremium": "Credits",
+      "droidCoreFiveHour": "Core 5h",
+      "droidCoreSevenDay": "Core Wk",
+      "droidCoreThirtyDay": "Core 30d"
     },
     "fiveHour": "5時間",
     "sevenDay": "週間",
@@ -4718,6 +4723,9 @@
     "kimiMonthlyCode": "月間コーディング",
     "credits": "クレジット",
     "copilotPremium": "Credits",
+    "droidCoreFiveHour": "Droid Core 5-hour",
+    "droidCoreSevenDay": "Droid Core weekly",
+    "droidCoreThirtyDay": "Droid Core 30-day",
     "copilotCompletions": "コード補完",
     "copilotChat": "チャット",
     "copilotCount": "残り {{remaining}} / 合計 {{total}}",
@@ -4781,6 +4789,7 @@
     "agyDesktopHelp": "Antigravity デスクトップアプリは自動で更新されるため、ここではインストールやアンインストールはできません。~/.gemini/config 以下の MCP・Skills・プロンプト設定を Antigravity CLI と共有し、サイドバーの Antigravity 項目も共通です。",
     "zcodeHelp": "ZCode はデスクトップアプリのため、ここからインストールやアップグレードはできません。ZCode 自身が更新します。CC Switch は設定ファイル（~/.zcode/v2/provider_config.json）経由で接続します。",
     "droidHelp": "Droid は Factory のインストーラーでインストール・更新します（brew install --cask droid、または curl -fsSL https://app.factory.ai/cli | sh）。CC Switch は ~/.factory/settings.json（カスタムモデル）と ~/.factory/mcp.json 経由で接続します。",
+    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads.",
     "desktopUnsupported": "このシステムには対応していません",
     "desktopConnected": "接続済み",
     "desktopNotConnected": "未接続",
@@ -5586,6 +5595,7 @@
       "agyHelp": "Antigravity デスクトップと CLI（agy）で共有される公式ログインです。同時にログインできるアカウントは 1 つだけです。「切り替え」を選ぶと選択したアカウントが書き込まれ、デスクトップアプリ側の状態がクリアされ、Antigravity を開き直すと反映されます。「アカウントを追加」はターミナルで agy を起動し、ログインすると自動で追加されます。agy が未インストールでもデスクトップアプリがあれば、デスクトップアプリが開くのでそこでログインしてください。残量は手動更新時にのみ agy 自身の /usage で取得するため、確認できるのは現在ログイン中のアカウントだけです。他のアカウントには切り替え前に最後に取得した残量を表示します。",
       "codebuddyHelp": "CodeBuddy の公式ログイン（中国版・国際版の両方）。アカウントを切り替えるには、アカウントの「…」から「CodeBuddy をこのアカウントに切り替え」を選ぶか、プロバイダー一覧でそのアカウントを紐付けた「CodeBuddy 公式ログイン」カードを追加します。「アカウントを追加」はターミナルで codebuddy を起動し、ログイン後ここに自動で追加します。ログイン中の場合はいったんログアウトさせ、やめれば元に戻せます。トークンは CodeBuddy 自身が更新します。",
       "workbuddyHelp": "WorkBuddy デスクトップ版の公式ログインです。CC Switch は WorkBuddy に代わってログインできず、WorkBuddy が現在ログインしているアカウント（ログインファイル一式のスナップショット）を取り込むだけです。アカウントを切り替えるには、アカウントの「…」から「WorkBuddy をこのアカウントに切り替え」を選ぶか、プロバイダー一覧でそのアカウントを紐付けた「WorkBuddy 公式ログイン」カードを追加してください（追加済みにできる公式カードは同時に 1 枚だけです）。スナップショットはこのコンピューターでのみ有効で、クラウド同期されません。",
+      "factoryHelp": "Factory accounts used to query Droid official quota. Add account uses the same device-code sign-in as the Droid CLI, and CC Switch refreshes the token itself. You can also add a Factory API key (fk-…). The default account is the one the Droid official card queries. Tokens stay on this computer and do not change Droid's own sign-in.",
       "claudeHelpTerminal": "Claude Code の公式サブスクリプションアカウント（Pro / Max / Team）。設定で Claude の設定フォルダーが上書きされているため、カードを切り替えても Claude Code のログインは変わりません。公式カードでアカウントを選び、カードの「ターミナルを開く」から使ってください。",
       "claudeHelpWsl": "Claude Code の公式サブスクリプションアカウント（Pro / Max / Team）。Claude の設定フォルダーが WSL にある場合はまだ対応していません。",
       "claudeHelp": "Claude Code の公式サブスクリプションアカウント（Pro / Max / Team）。Claude の公式カードでアカウントを選ぶと、そのカードに切り替えると Claude Code のログインがすぐにこのアカウントに変わります。複数のアカウントを同時に使うには、カードの「ターミナルを開く」を使ってください。ログイントークンはこのコンピューターから出ず、アップロード・更新・ログアウトは行いません。最初の切り替えで、Claude Code に今ログインしているアカウントを自動で保存します。切り替えると Remote Control は切断され、プロンプトキャッシュは作り直されます。"
@@ -5625,6 +5635,16 @@
       "linkCopied": "ログインリンクをコピーしました。",
       "linkNote": "ログインリンクをコピーしました。使いたいブラウザで開き、ログインしてアクセスを許可すると、ここが自動で更新されます。",
       "linkCodeNote": "ログインリンクをコピーしました。使いたいブラウザで開いてコードを入力すると、ここが自動で更新されます。{{service}} の利用規約にご注意ください。"
+    },
+    "factory": {
+      "kindApiKey": "API Key",
+      "kindOauth": "OAuth",
+      "reauthNote": "Sign-in expired. Sign in again.",
+      "statusLoadFailed": "Couldn't load Factory accounts. Try again.",
+      "empty": "No Factory account yet. Add one in the browser, or paste an API key below.",
+      "apiKeyPlaceholder": "Paste a Factory API key (fk-…)",
+      "addApiKey": "Add API key",
+      "removeNote": "Removes only the copy stored in CC Switch. Factory and Droid stay signed in."
     },
     "toast": {
       "added": "{{service}} アカウントを追加しました。",

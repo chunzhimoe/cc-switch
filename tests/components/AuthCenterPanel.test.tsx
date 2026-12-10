@@ -64,6 +64,11 @@ vi.mock("@/components/providers/DshAccount", () => ({
     <div data-testid="dsh" data-help-side={helpSide} />
   ),
 }));
+vi.mock("@/components/settings/auth/FactoryAccountSection", () => ({
+  FactoryAccountSection: ({ helpSide }: { helpSide?: string }) => (
+    <div data-testid="factory" data-help-side={helpSide} />
+  ),
+}));
 
 let resizeCallbacks: Array<() => void> = [];
 
@@ -178,7 +183,7 @@ describe("AuthCenterPanel scroll target", () => {
 });
 
 const CARD_TEST_ID =
-  /^(claude|copilot|codex|xai|kimi|dsh|agy|workbuddy|codebuddy)$/;
+  /^(claude|copilot|codex|xai|kimi|dsh|agy|workbuddy|codebuddy|factory)$/;
 
 const renderedCards = () => screen.queryAllByTestId(CARD_TEST_ID);
 
@@ -214,6 +219,7 @@ describe("AuthCenterPanel card order and visibility", () => {
       "agy",
       "workbuddy",
       "codebuddy",
+      "factory",
     ]);
   });
 
@@ -239,6 +245,7 @@ describe("AuthCenterPanel card order and visibility", () => {
       "kimi",
       "dsh",
       "codebuddy",
+      "factory",
       "claude",
     ]);
   });
@@ -262,6 +269,7 @@ describe("AuthCenterPanel card order and visibility", () => {
       "copilot",
       "workbuddy",
       "codebuddy",
+      "factory",
     ]);
   });
 
@@ -282,6 +290,7 @@ describe("AuthCenterPanel card order and visibility", () => {
       "copilot",
       "workbuddy",
       "codebuddy",
+      "factory",
     ]);
 
     // 只保留 Grok Build 一个应用时，xAI 卡仍然可见且只有这一张
@@ -311,7 +320,8 @@ describe("AuthCenterPanel card order and visibility", () => {
       ["dsh", "bottom"],
       ["agy", "bottom"],
       ["workbuddy", "bottom"],
-      ["codebuddy", "top"],
+      ["codebuddy", "bottom"],
+      ["factory", "top"],
     ]);
 
     // 拖拽排序后：WorkBuddy 排在最前改为向下弹，Claude 排在最后改为向上弹

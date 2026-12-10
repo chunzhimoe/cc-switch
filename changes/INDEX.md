@@ -1,5 +1,7 @@
 # 修改归档
 
+- [2026-12-10 Factory 账号与 Droid 用量](./2026-12-10_Factory账号与Droid用量.md) — 授权中心新增 Factory 账号（设备码登录与 API Key）并查询 Droid 官方额度；Droid 会话用量导入用量面板。
+- [2026-12-10 Amp MCP 同步与会话用量](./2026-12-10_AmpMCP同步与会话用量.md) — Amp 作为累加式应用接入：MCP 同步到 `~/.config/amp/settings.json`，并从本机线程与 `amp` CLI 导入会话用量。
 - [2026-12-10 VS Code 侧边栏 Agent 插件](./2026-12-10_VSCode侧边栏Agent插件.md) — 新增独立 VS Code 插件 `chunzhimoe.cc-switch-agents`，侧边栏一键启动 CLI Agent、跟踪会话并审查改动；已打包为 `.vsix`。
 - [2026-12-10 v4.0.53 发布](./2026-12-10_v4.0.53发布.md) — 版本号升到 4.0.53 并新增应用内更新摘要，发布新版 Devin 认证扩展切号修复与 Factory Droid 应用支持。
 - [2026-12-10 Devin 新认证扩展切号修复](./2026-12-10_Devin新认证扩展切号修复.md) — Devin 3.16 的 `codeium.windsurf-auth` 扩展只读自己的 SecretStorage；切号同时写入新旧两份 secret 和 state，并在导入时优先读取新 secret，修复切号后仍是旧账号的问题。

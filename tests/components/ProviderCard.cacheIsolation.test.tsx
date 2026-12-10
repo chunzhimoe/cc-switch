@@ -29,6 +29,7 @@ const unrelatedAccounts = {
   github_copilot: "copilot@example.test",
   workbuddy_account: "workbuddy@example.test",
   xai_oauth: "grok@example.test",
+  factory_oauth: "factory@example.test",
 } satisfies Record<ManagedAuthProvider, string>;
 
 const providers = Object.keys(unrelatedAccounts) as ManagedAuthProvider[];

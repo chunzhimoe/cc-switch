@@ -112,6 +112,9 @@ const TIER_WINDOW_ORDER: Record<string, number> = {
   kimi_monthly_code: 3,
   credits: 3,
   premium: 3,
+  droid_core_five_hour: 0,
+  droid_core_seven_day: 2,
+  droid_core_30_day: 3,
 };
 const UNKNOWN_WINDOW = 9;
 

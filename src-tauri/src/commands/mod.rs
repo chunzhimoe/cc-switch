@@ -19,7 +19,7 @@ mod hermes;
 mod import_export;
 mod kimi_oauth;
 mod mcp;
-mod misc;
+pub(crate) mod misc;
 mod model_fetch;
 mod omo;
 mod omp;
@@ -41,6 +41,7 @@ mod terminal_launch;
 mod xai_oauth;
 
 mod droid;
+mod factory_account;
 mod s3_sync;
 mod usage;
 mod webdav_sync;
@@ -96,6 +97,7 @@ pub use terminal_launch::*;
 pub use xai_oauth::*;
 
 pub use droid::*;
+pub use factory_account::*;
 pub use s3_sync::*;
 pub use usage::*;
 pub use webdav_sync::*;

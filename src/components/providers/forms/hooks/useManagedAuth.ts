@@ -113,13 +113,14 @@ export function useManagedAuth(
 
   const cancelBackendFlow = useCallback(
     async (deviceCode: string | null): Promise<boolean> => {
-      // Codex（设备码）、Antigravity（本机回调服务）、CodeBuddy（等凭据文件变化）和 Claude
-      // 官方账号（后台的 claude 进程）在后端记着这次登录，要通知取消
+      // Codex（设备码）、Antigravity（本机回调服务）、CodeBuddy（等凭据文件变化）、Claude
+      // 官方账号（后台的 claude 进程）和 Factory（WorkOS 设备码）在后端记着这次登录，要通知取消
       if (
         (authProvider !== "codex_oauth" &&
           authProvider !== "agy_oauth" &&
           authProvider !== "codebuddy_oauth" &&
-          authProvider !== "claude_official") ||
+          authProvider !== "claude_official" &&
+          authProvider !== "factory_oauth") ||
         !deviceCode
       )
         return true;

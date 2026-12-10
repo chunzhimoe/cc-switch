@@ -30,6 +30,10 @@ pub async fn get_subscription_quota(
             )
             .await
         }
+        _ if tool == "droid" => match app.try_state::<crate::commands::FactoryAccountState>() {
+            Some(factory) => factory.0.quota(None).await,
+            None => Ok(SubscriptionQuota::not_found("droid")),
+        },
         _ if tool == "grokbuild" => {
             let xai = app.try_state::<crate::commands::XaiOAuthState>();
             crate::commands::xai_oauth::query_grokbuild_quota_with_managed_fallback(

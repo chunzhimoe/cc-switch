@@ -224,7 +224,9 @@ export type AppType =
   | "workbuddy"
   | "codebuddy"
   | "zcode"
-  | "windsurf";
+  | "windsurf"
+  | "droid"
+  | "amp";
 
 export type AppTypeFilter = "all" | AppType;
 
@@ -244,7 +246,9 @@ export const KNOWN_APP_TYPES: ReadonlyArray<AppType> = [
   "workbuddy",
   "codebuddy",
   "zcode",
+  "droid",
   "windsurf",
+  "amp",
 ];
 
 const NO_CACHE_WRITE_APP_TYPES: ReadonlySet<string> = new Set([

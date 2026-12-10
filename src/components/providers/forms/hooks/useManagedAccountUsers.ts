@@ -20,6 +20,8 @@ const AUTH_PROVIDER_APPS: Record<
   agy_oauth: ["agy"],
   workbuddy_account: ["workbuddy"],
   codebuddy_oauth: ["codebuddy"],
+  // Factory 账号不绑定供应商：Droid 官方卡查的是「默认」账号
+  factory_oauth: [],
 };
 
 /**

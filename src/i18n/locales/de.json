@@ -1062,6 +1062,7 @@
     "browsePlaceholderDsh": "z. B. /home/<your-username>/.dsh",
     "browsePlaceholderZcode": "z. B. /home/<your-username>/.zcode",
     "browsePlaceholderDroid": "z. B. /home/<your-username>/.factory",
+    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "Verzeichnis auswählen",
     "resetDefault": "Auf Standardverzeichnis zurücksetzen (wirkt nach dem Speichern)",
     "checkForUpdates": "Nach Updates suchen",
@@ -1255,6 +1256,7 @@
   "apps": {
     "claude": "Claude",
     "droid": "Factory Droid",
+    "amp": "Amp",
     "claudeCode": "Claude Code",
     "claudeDesktop": "Claude Desktop",
     "claude-desktop": "Claude Desktop",
@@ -4608,7 +4610,10 @@
       "kimiMonthlyTotal": "Mo gesamt",
       "kimiMonthlyCode": "Mo Code",
       "credits": "Credits",
-      "copilotPremium": "Credits"
+      "copilotPremium": "Credits",
+      "droidCoreFiveHour": "Core 5h",
+      "droidCoreSevenDay": "Core Wk",
+      "droidCoreThirtyDay": "Core 30d"
     },
     "fiveHour": "5 Stunden",
     "sevenDay": "Woche",
@@ -4632,6 +4637,9 @@
     "kimiMonthlyCode": "Monat Coding",
     "credits": "Credits",
     "copilotPremium": "Credits",
+    "droidCoreFiveHour": "Droid Core 5-hour",
+    "droidCoreSevenDay": "Droid Core weekly",
+    "droidCoreThirtyDay": "Droid Core 30-day",
     "copilotCompletions": "Vervollständigungen",
     "copilotChat": "Chat",
     "copilotCount": "{{remaining}} von {{total}} übrig",
@@ -4695,6 +4703,7 @@
     "agyDesktopHelp": "Antigravity Desktop aktualisiert sich selbst und kann hier weder installiert noch deinstalliert werden. Es teilt MCP, Skills und Prompts unter ~/.gemini/config mit der Antigravity CLI und nutzt denselben Antigravity-Eintrag in der Seitenleiste.",
     "zcodeHelp": "ZCode ist eine Desktop-App und kann hier nicht installiert oder aktualisiert werden; sie aktualisiert sich selbst. CC Switch verbindet sich über ihre Konfigurationsdatei (~/.zcode/v2/provider_config.json).",
     "droidHelp": "Droid wird mit dem Installer von Factory installiert und aktualisiert (brew install --cask droid oder curl -fsSL https://app.factory.ai/cli | sh). CC Switch verbindet sich über ~/.factory/settings.json (eigene Modelle) und ~/.factory/mcp.json.",
+    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads.",
     "desktopUnsupported": "Auf diesem System nicht unterstützt",
     "desktopConnected": "Verbunden",
     "desktopNotConnected": "Nicht verbunden",
@@ -5500,6 +5509,7 @@
       "agyHelp": "Die gemeinsame offizielle Anmeldung für Antigravity Desktop und CLI (agy). Es kann nur ein Konto gleichzeitig angemeldet sein. „Wechseln“ schreibt das ausgewählte Konto und räumt den Zustand der Desktop-App auf; nach dem erneuten Öffnen von Antigravity ist es aktiv. „Konto hinzufügen“ öffnet ein Terminal mit agy; melden Sie sich dort an, dann wird das Konto automatisch hinzugefügt. Ist agy nicht installiert, aber die Desktop-App vorhanden, öffnet sich die Desktop-App, damit Sie sich dort anmelden können. Das Kontingent wird nur beim manuellen Aktualisieren über agys /usage abgefragt; andere Konten zeigen das zuletzt zwischengespeicherte Kontingent.",
       "codebuddyHelp": "Die offizielle Anmeldung für CodeBuddy (China- und internationale Website). Um das Konto zu wechseln, wählen Sie im …-Menü des Kontos „CodeBuddy auf dieses Konto umstellen“ oder fügen Sie in der Anbieterliste die damit verknüpfte Karte „CodeBuddy-Offizielle-Anmeldung“ hinzu. „Konto hinzufügen“ öffnet ein Terminal mit codebuddy und fügt das Konto hier hinzu, sobald Sie fertig sind; ist CodeBuddy bereits angemeldet, wird es vorübergehend abgemeldet und kann wiederhergestellt werden, falls Sie abbrechen. CodeBuddy erneuert seine Tokens selbst.",
       "workbuddyHelp": "Die offizielle Anmeldung der WorkBuddy-Desktop-App. CC Switch kann sich nicht für Sie bei WorkBuddy anmelden; es kann nur das Konto speichern, mit dem WorkBuddy angemeldet ist (ein Snapshot seiner Anmeldedateien). Um das Konto zu wechseln, wählen Sie im …-Menü des Kontos „WorkBuddy auf dieses Konto umstellen“ oder fügen Sie in der Anbieterliste die damit verknüpfte Karte „WorkBuddy Official Sign-in“ hinzu (es wird jeweils nur eine offizielle Karte hinzugefügt). Snapshots funktionieren nur auf diesem Computer und werden nicht synchronisiert.",
+      "factoryHelp": "Factory accounts used to query Droid official quota. Add account uses the same device-code sign-in as the Droid CLI, and CC Switch refreshes the token itself. You can also add a Factory API key (fk-…). The default account is the one the Droid official card queries. Tokens stay on this computer and do not change Droid's own sign-in.",
       "claudeHelpTerminal": "Offizielle Claude-Code-Abonnementkonten (Pro / Max / Team). Der Claude-Konfigurationsordner ist in den Optionen überschrieben, daher ändert der Kartenwechsel die Anmeldung von Claude Code nicht. Wählen Sie ein Konto auf einer offiziellen Karte und verwenden Sie „Terminal öffnen“ auf der Karte.",
       "claudeHelpWsl": "Offizielle Claude-Code-Abonnementkonten (Pro / Max / Team). Wird noch nicht unterstützt, solange der Claude-Konfigurationsordner in WSL liegt.",
       "claudeHelp": "Offizielle Claude-Code-Abonnementkonten (Pro / Max / Team). Wählen Sie ein Konto auf einer offiziellen Claude-Karte: Nach dem Wechsel zur Karte ändert sich die Anmeldung von Claude Code sofort auf dieses Konto. Um mehrere Konten gleichzeitig zu nutzen, verwenden Sie „Terminal öffnen“ auf der Karte. Anmelde-Token bleiben auf diesem Computer und werden nie hochgeladen, erneuert oder abgemeldet. Beim ersten Wechsel wird das Konto gespeichert, mit dem Claude Code gerade angemeldet ist; der Wechsel beendet Remote Control und baut den Prompt-Cache neu auf."
@@ -5539,6 +5549,16 @@
       "linkCopied": "Anmeldelink kopiert.",
       "linkNote": "Anmeldelink kopiert. Öffnen Sie ihn im gewünschten Browser, melden Sie sich an und erteilen Sie den Zugriff; die Anzeige aktualisiert sich automatisch.",
       "linkCodeNote": "Anmeldelink kopiert. Öffnen Sie ihn im gewünschten Browser und geben Sie den Code ein; die Anzeige aktualisiert sich von selbst, sobald Sie fertig sind. Beachten Sie die Nutzungsbedingungen von {{service}}."
+    },
+    "factory": {
+      "kindApiKey": "API Key",
+      "kindOauth": "OAuth",
+      "reauthNote": "Sign-in expired. Sign in again.",
+      "statusLoadFailed": "Couldn't load Factory accounts. Try again.",
+      "empty": "No Factory account yet. Add one in the browser, or paste an API key below.",
+      "apiKeyPlaceholder": "Paste a Factory API key (fk-…)",
+      "addApiKey": "Add API key",
+      "removeNote": "Removes only the copy stored in CC Switch. Factory and Droid stay signed in."
     },
     "toast": {
       "added": "{{service}}-Konto hinzugefügt.",

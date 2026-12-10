@@ -1062,6 +1062,7 @@
     "browsePlaceholderDsh": "например, /home/<your-username>/.dsh",
     "browsePlaceholderZcode": "например, /home/<your-username>/.zcode",
     "browsePlaceholderDroid": "например, /home/<your-username>/.factory",
+    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "Выбрать каталог",
     "resetDefault": "Сбросить к каталогу по умолчанию (вступает в силу после сохранения)",
     "checkForUpdates": "Проверить обновления",
@@ -1255,6 +1256,7 @@
   "apps": {
     "claude": "Claude",
     "droid": "Factory Droid",
+    "amp": "Amp",
     "claudeCode": "Claude Code",
     "claudeDesktop": "Claude Desktop",
     "claude-desktop": "Claude Desktop",
@@ -4606,7 +4608,10 @@
       "kimiMonthlyTotal": "Мес. всего",
       "kimiMonthlyCode": "Мес. кодинг",
       "credits": "Кредиты",
-      "copilotPremium": "Credits"
+      "copilotPremium": "Credits",
+      "droidCoreFiveHour": "Core 5ч",
+      "droidCoreSevenDay": "Core нед.",
+      "droidCoreThirtyDay": "Core 30д"
     },
     "fiveHour": "5 часов",
     "sevenDay": "Неделя",
@@ -4630,6 +4635,9 @@
     "kimiMonthlyCode": "Кодинг за месяц",
     "credits": "Кредиты",
     "copilotPremium": "Credits",
+    "droidCoreFiveHour": "Droid Core 5 часов",
+    "droidCoreSevenDay": "Droid Core за неделю",
+    "droidCoreThirtyDay": "Droid Core за 30 дней",
     "copilotCompletions": "Автодополнения",
     "copilotChat": "Чат",
     "copilotCount": "Осталось {{remaining}} из {{total}}",
@@ -4693,6 +4701,7 @@
     "agyDesktopHelp": "Настольное приложение Antigravity обновляется само; его нельзя установить или удалить отсюда. Оно разделяет настройки MCP, Skills и промптов в ~/.gemini/config с Antigravity CLI и использует общий пункт Antigravity на боковой панели.",
     "zcodeHelp": "ZCode — настольное приложение, его нельзя установить или обновить здесь; оно обновляется само. CC Switch подключается к нему через файл конфигурации (~/.zcode/v2/provider_config.json).",
     "droidHelp": "Droid устанавливается и обновляется установщиком Factory (brew install --cask droid или curl -fsSL https://app.factory.ai/cli | sh). CC Switch подключается через ~/.factory/settings.json (свои модели) и ~/.factory/mcp.json.",
+    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads.",
     "desktopUnsupported": "Не поддерживается в этой системе",
     "desktopConnected": "Подключено",
     "desktopNotConnected": "Не подключено",
@@ -5498,6 +5507,7 @@
       "agyHelp": "Общий официальный вход для Antigravity Desktop и CLI (agy). Одновременно может быть активен только один аккаунт. «Переключить» записывает выбранный аккаунт и очищает состояние настольного приложения; изменения вступят в силу после повторного открытия Antigravity. «Добавить аккаунт» открывает терминал с agy; после входа аккаунт добавится сюда автоматически. Если agy не установлен, но настольное приложение есть, откроется оно — войдите в нём. Квота запрашивается через /usage только при ручном обновлении для текущего аккаунта; для остальных показывается последний кэш.",
       "codebuddyHelp": "Официальный вход в CodeBuddy (китайский и международный сайты). Чтобы сменить аккаунт, выберите «Переключить CodeBuddy на этот аккаунт» в меню «…» аккаунта или добавьте в списке провайдеров привязанную к нему карточку «Официальный вход CodeBuddy». «Добавить аккаунт» открывает терминал с codebuddy и добавляет аккаунт сюда после входа; если CodeBuddy уже вошёл в аккаунт, он временно выходит из него, и вход можно восстановить, если вы передумаете. CodeBuddy сам обновляет свои токены.",
       "workbuddyHelp": "Официальный вход настольного приложения WorkBuddy. CC Switch не может войти в WorkBuddy за вас; он может только сохранить аккаунт, в который вошёл WorkBuddy (снимок его файлов входа). Чтобы переключить аккаунт, выберите «Переключить WorkBuddy на этот аккаунт» в меню «…» аккаунта или добавьте в списке провайдеров привязанную к нему карточку «Официальный вход WorkBuddy» (одновременно добавлена только одна официальная карточка). Снимки работают только на этом компьютере и не синхронизируются.",
+      "factoryHelp": "Factory accounts used to query Droid official quota. Add account uses the same device-code sign-in as the Droid CLI, and CC Switch refreshes the token itself. You can also add a Factory API key (fk-…). The default account is the one the Droid official card queries. Tokens stay on this computer and do not change Droid's own sign-in.",
       "claudeHelpTerminal": "Официальные аккаунты подписки Claude Code (Pro / Max / Team). В настройках переопределён каталог конфигурации Claude, поэтому переключение карточек не меняет вход Claude Code. Выберите аккаунт на официальной карточке и используйте на ней «Открыть терминал».",
       "claudeHelpWsl": "Официальные аккаунты подписки Claude Code (Pro / Max / Team). Пока не поддерживается, если каталог конфигурации Claude находится в WSL.",
       "claudeHelp": "Официальные аккаунты подписки Claude Code (Pro / Max / Team). Выберите аккаунт на официальной карточке Claude: после переключения на карточку вход Claude Code сразу сменится на этот аккаунт. Чтобы использовать несколько аккаунтов одновременно, воспользуйтесь «Открыть терминал» на карточке. Токены входа хранятся только на этом компьютере: они никогда не выгружаются и не обновляются, и выход из аккаунта не выполняется. При первом переключении сохраняется аккаунт, в который сейчас выполнен вход в Claude Code; переключение завершает Remote Control и перестраивает кэш промпта."
@@ -5537,6 +5547,16 @@
       "linkCopied": "Ссылка для входа скопирована.",
       "linkNote": "Ссылка для входа скопирована. Откройте её в нужном браузере, войдите и предоставьте доступ — здесь всё обновится автоматически.",
       "linkCodeNote": "Ссылка для входа скопирована. Откройте её в нужном браузере и введите код; когда вы закончите, здесь всё обновится само. Соблюдайте условия использования {{service}}."
+    },
+    "factory": {
+      "kindApiKey": "API Key",
+      "kindOauth": "OAuth",
+      "reauthNote": "Sign-in expired. Sign in again.",
+      "statusLoadFailed": "Couldn't load Factory accounts. Try again.",
+      "empty": "No Factory account yet. Add one in the browser, or paste an API key below.",
+      "apiKeyPlaceholder": "Paste a Factory API key (fk-…)",
+      "addApiKey": "Add API key",
+      "removeNote": "Removes only the copy stored in CC Switch. Factory and Droid stay signed in."
     },
     "toast": {
       "added": "Аккаунт {{service}} добавлен.",

@@ -1062,6 +1062,7 @@
     "browsePlaceholderDsh": "örn. /home/<kullanıcı-adınız>/.dsh",
     "browsePlaceholderZcode": "örn. /home/<kullanıcı-adınız>/.zcode",
     "browsePlaceholderDroid": "örn. /home/<kullanıcı-adınız>/.factory",
+    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "Dizine Göz Atın",
     "resetDefault": "Varsayılan dizine sıfırla (kaydettikten sonra etkili olur)",
     "checkForUpdates": "Güncellemeleri Kontrol Et",
@@ -1255,6 +1256,7 @@
   "apps": {
     "claude": "Claude",
     "droid": "Factory Droid",
+    "amp": "Amp",
     "claudeCode": "Claude Code",
     "claudeDesktop": "Claude Desktop",
     "claude-desktop": "Claude Desktop",
@@ -4537,7 +4539,10 @@
       "kimiMonthlyTotal": "Ay toplam",
       "kimiMonthlyCode": "Ay kod",
       "credits": "Kredi",
-      "copilotPremium": "Credits"
+      "copilotPremium": "Credits",
+      "droidCoreFiveHour": "Core 5s",
+      "droidCoreSevenDay": "Core hf",
+      "droidCoreThirtyDay": "Core 30g"
     },
     "fiveHour": "5 saat",
     "sevenDay": "Haftalık",
@@ -4561,6 +4566,9 @@
     "kimiMonthlyCode": "Aylık kodlama",
     "credits": "Kredi",
     "copilotPremium": "Credits",
+    "droidCoreFiveHour": "Droid Core 5 saat",
+    "droidCoreSevenDay": "Droid Core haftalık",
+    "droidCoreThirtyDay": "Droid Core 30 gün",
     "copilotCompletions": "Kod tamamlama",
     "copilotChat": "Sohbet",
     "copilotCount": "{{remaining}} / {{total}} kaldı",
@@ -4648,7 +4656,8 @@
     "workbuddyHelp": "WorkBuddy bir masaüstü uygulamasıdır; buradan kurulamaz veya yükseltilemez, kendini günceller. CC Switch ona yapılandırma dosyası (~/.workbuddy/models.json) üzerinden bağlanır.",
     "agyDesktopHelp": "Antigravity Desktop kendini günceller; buradan kurulamaz veya kaldırılamaz. ~/.gemini/config altındaki MCP, Skills ve istem yapılandırmasını Antigravity CLI ile ve kenar çubuğundaki aynı Antigravity girişini paylaşır.",
     "zcodeHelp": "ZCode bir masaüstü uygulamasıdır; buradan kurulamaz veya güncellenemez, kendini günceller. CC Switch ona yapılandırma dosyası (~/.zcode/v2/provider_config.json) üzerinden bağlanır.",
-    "droidHelp": "Droid, Factory'nin yükleyicisiyle kurulur ve güncellenir (brew install --cask droid veya curl -fsSL https://app.factory.ai/cli | sh). CC Switch ona ~/.factory/settings.json (özel modeller) ve ~/.factory/mcp.json üzerinden bağlanır."
+    "droidHelp": "Droid, Factory'nin yükleyicisiyle kurulur ve güncellenir (brew install --cask droid veya curl -fsSL https://app.factory.ai/cli | sh). CC Switch ona ~/.factory/settings.json (özel modeller) ve ~/.factory/mcp.json üzerinden bağlanır.",
+    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads."
   },
   "appPage": {
     "moreActions": "{{name}} için diğer işlemler",
@@ -5431,7 +5440,8 @@
       "claudeHelpTerminal": "Official Claude Code subscription accounts (Pro / Max / Team). The Claude config folder is overridden in Settings, so switching cards doesn't change Claude Code's sign-in. Pick an account on an official card and use Open Terminal on the card.",
       "claudeHelpWsl": "Official Claude Code subscription accounts (Pro / Max / Team). Not supported yet while the Claude config folder is in WSL.",
       "claudeHelp": "Official Claude Code subscription accounts (Pro / Max / Team). Pick an account on a Claude official card: after switching to the card, Claude Code's sign-in changes to it right away. To use several accounts at once, use Open Terminal on the card. Sign-in tokens stay on this computer and are never uploaded, refreshed or signed out. The first switch saves the account Claude Code is signed in to now; switching ends Remote Control and rebuilds the prompt cache.",
-      "workbuddyHelp": "WorkBuddy masaüstü uygulamasının resmi oturumu. CC Switch sizin yerinize WorkBuddy'de oturum açamaz; yalnızca WorkBuddy'nin oturum açtığı hesabı (oturum dosyalarının anlık görüntüsü) kaydedebilir. Hesap değiştirmek için hesabın … menüsünden “WorkBuddy için bu hesaba geç” seçeneğini kullanın ya da sağlayıcı listesinde bu hesaba bağlı WorkBuddy Resmi Oturum kartını ekleyin (aynı anda yalnızca bir resmi kart eklenmiş olur). Anlık görüntüler yalnızca bu bilgisayarda çalışır ve senkronize edilmez."
+      "workbuddyHelp": "WorkBuddy masaüstü uygulamasının resmi oturumu. CC Switch sizin yerinize WorkBuddy'de oturum açamaz; yalnızca WorkBuddy'nin oturum açtığı hesabı (oturum dosyalarının anlık görüntüsü) kaydedebilir. Hesap değiştirmek için hesabın … menüsünden “WorkBuddy için bu hesaba geç” seçeneğini kullanın ya da sağlayıcı listesinde bu hesaba bağlı WorkBuddy Resmi Oturum kartını ekleyin (aynı anda yalnızca bir resmi kart eklenmiş olur). Anlık görüntüler yalnızca bu bilgisayarda çalışır ve senkronize edilmez.",
+      "factoryHelp": "Factory accounts used to query Droid official quota. Add account uses the same device-code sign-in as the Droid CLI, and CC Switch refreshes the token itself. You can also add a Factory API key (fk-…). The default account is the one the Droid official card queries. Tokens stay on this computer and do not change Droid's own sign-in."
     },
     "addAccount": "Hesap ekle",
     "accountMenu": "{{login}} için daha fazla eylem",
@@ -5468,6 +5478,16 @@
       "linkCopied": "Oturum açma bağlantısı kopyalandı.",
       "linkNote": "Oturum açma bağlantısı kopyalandı. Kullanmak istediğiniz tarayıcıda açın, oturum açıp erişim izni verin; bu bilgi otomatik olarak güncellenir.",
       "linkCodeNote": "Oturum açma bağlantısı kopyalandı. Kullanmak istediğiniz tarayıcıda açın ve kodu girin; bitirdiğinizde bu kendi kendine güncellenir. {{service}} kullanım koşullarına dikkat edin."
+    },
+    "factory": {
+      "kindApiKey": "API Key",
+      "kindOauth": "OAuth",
+      "reauthNote": "Sign-in expired. Sign in again.",
+      "statusLoadFailed": "Couldn't load Factory accounts. Try again.",
+      "empty": "No Factory account yet. Add one in the browser, or paste an API key below.",
+      "apiKeyPlaceholder": "Paste a Factory API key (fk-…)",
+      "addApiKey": "Add API key",
+      "removeNote": "Removes only the copy stored in CC Switch. Factory and Droid stay signed in."
     },
     "toast": {
       "added": "{{service}} hesabı eklendi.",

@@ -24,6 +24,8 @@ const SESSION_PROVIDER_APPS: Record<string, AppId> = {
   "DeepSeek Harness (Session)": "dsh",
   "ZCode (Session)": "zcode",
   "Devin (Session)": "windsurf",
+  "Droid (Session)": "droid",
+  "Amp (Session)": "amp",
 };
 
 /** Placeholder names whose app label differs from the app id's normal display name. */

@@ -1066,6 +1066,7 @@
     "browsePlaceholderDsh": "例如：/home/<您的帳號>/.dsh",
     "browsePlaceholderZcode": "例如：/home/<您的帳號>/.zcode",
     "browsePlaceholderDroid": "例如：/home/<您的帳號>/.factory",
+    "browsePlaceholderAmp": "例如：/home/<你的使用者名稱>/.config/amp",
     "browseDirectory": "瀏覽目錄",
     "resetDefault": "還原預設目錄（需儲存後生效）",
     "checkForUpdates": "檢查更新",
@@ -1265,6 +1266,7 @@
     "hermes": "Hermes",
     "windsurf": "Windsurf",
     "droid": "Factory Droid",
+    "amp": "Amp",
     "pi": "Pi",
     "mcode": "MiniMax Code",
     "workbuddy": "WorkBuddy",
@@ -4694,7 +4696,10 @@
       "kimiMonthlyTotal": "月總",
       "kimiMonthlyCode": "月程式",
       "credits": "額度",
-      "copilotPremium": "Credits"
+      "copilotPremium": "Credits",
+      "droidCoreFiveHour": "Core 5 小時",
+      "droidCoreSevenDay": "Core 每週",
+      "droidCoreThirtyDay": "Core 30 天"
     },
     "fiveHour": "5 小時",
     "sevenDay": "每週",
@@ -4718,6 +4723,9 @@
     "kimiMonthlyCode": "月程式設計額度",
     "credits": "額度",
     "copilotPremium": "Credits",
+    "droidCoreFiveHour": "Droid Core 5 小時",
+    "droidCoreSevenDay": "Droid Core 每週",
+    "droidCoreThirtyDay": "Droid Core 30 天",
     "copilotCompletions": "程式碼補全",
     "copilotChat": "聊天",
     "copilotCount": "剩餘 {{remaining}} / 共 {{total}}",
@@ -4781,6 +4789,7 @@
     "agyDesktopHelp": "Antigravity 桌面應用程式會自行更新，無法在這裡安裝或解除安裝；它與 Antigravity CLI 共用 ~/.gemini/config 下的 MCP、Skills 與提示詞設定，並在側欄共用同一個 Antigravity 入口。",
     "zcodeHelp": "ZCode 是桌面應用程式，無法在此安裝或升級，由它自行更新。CC Switch 透過設定檔（~/.zcode/v2/provider_config.json）與它對接。",
     "droidHelp": "Droid 透過 Factory 自己的安裝程式安裝與更新（brew install --cask droid，或 curl -fsSL https://app.factory.ai/cli | sh）。CC Switch 透過 ~/.factory/settings.json（自訂模型）與 ~/.factory/mcp.json 與它對接。",
+    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads.",
     "desktopUnsupported": "目前系統不支援",
     "desktopConnected": "已接入",
     "desktopNotConnected": "未接入",
@@ -5586,6 +5595,7 @@
       "agyHelp": "Antigravity 桌面版與 CLI（agy）共用的官方登入。同時只能登入一個帳號，「切換」會寫入選中的帳號並清理桌面端狀態，重新開啟後即生效。「新增帳號」會開啟終端機執行 agy，在 agy 裡登入後這裡會自動收錄；沒裝 agy 但裝了桌面端時，會開啟桌面端讓你在裡面登入。額度僅在手動重新整理時用 agy 自己的 /usage 查詢，只查得到目前登入的帳號，其他帳號顯示切走前最後一次查到的。",
       "codebuddyHelp": "CodeBuddy 的官方登入（國內版、國際版都在這裡）。要切換帳號，請在帳號的「…」裡選「將 CodeBuddy 切換到這個帳號」，或在供應商列表裡新增綁定它的「CodeBuddy 官方登入」卡。「新增帳號」會開啟終端機執行 codebuddy，登入後這裡自動收錄；已登入時會先讓 CodeBuddy 暫時登出原來的帳號，放棄可恢復。權杖由 CodeBuddy 自己續期。",
       "workbuddyHelp": "WorkBuddy 桌面端的官方登入。CC Switch 不能替 WorkBuddy 登入，只能收錄它目前登入的帳號（整組登入檔案的快照）。要切換帳號，請在帳號的「…」裡選「將 WorkBuddy 切換到這個帳號」，或在供應商列表裡加入綁定它的「WorkBuddy 官方登入」卡（同一時間只有一張在「已加入」）。快照只在這台電腦上有效，不會隨雲端同步。",
+      "factoryHelp": "用来查询 Droid 官方额度的 Factory 账号。「添加账号」走 Droid 同款的设备码登录，令牌由 CC Switch 自己续期；也可以直接添加 fk- 开头的 Factory API Key（不续期）。「默认」账号是 Droid 官方卡查询额度的账号。令牌只保存在这台电脑上，不影响 Droid 自己的登录。",
       "claudeHelpTerminal": "Claude Code 的官方訂閱帳號（Pro / Max / Team）。設定裡覆寫了 Claude 設定目錄，切卡不會切換 Claude Code 的登入；在官方卡上選一個帳號，再從卡片「開啟終端機」使用。",
       "claudeHelpWsl": "Claude Code 的官方訂閱帳號（Pro / Max / Team）。Claude 設定目錄在 WSL 裡時暫不支援，後續會跟進。",
       "claudeHelp": "Claude Code 的官方訂閱帳號（Pro / Max / Team）。在 Claude 官方卡上選一個帳號，切到這張卡後，Claude Code 的登入會即時換成這個帳號；想同時用幾個帳號，從卡片「開啟終端機」。登入權杖只留在本機，不上傳、不重新整理、不登出。第一次切換會自動收進 Claude Code 目前登入的帳號；切換帳號後 Remote Control 會中斷，提示快取要重建。"
@@ -5625,6 +5635,16 @@
       "linkCopied": "登入連結已複製。",
       "linkNote": "登入連結已複製。在你要用的瀏覽器裡開啟，登入並同意授權後這裡會自動更新。",
       "linkCodeNote": "登入連結已複製。在你要用的瀏覽器裡開啟並輸入驗證碼，完成後這裡會自動更新。注意 {{service}} 的使用條款。"
+    },
+    "factory": {
+      "kindApiKey": "API Key",
+      "kindOauth": "OAuth",
+      "reauthNote": "登录凭据已失效，需要重新登录",
+      "statusLoadFailed": "无法读取 Factory 账号，请重试。",
+      "empty": "还没有 Factory 账号。点「添加账号」用浏览器登录，或在下面添加 API Key。",
+      "apiKeyPlaceholder": "粘贴 Factory API Key（fk-…）",
+      "addApiKey": "添加 API Key",
+      "removeNote": "只删除 CC Switch 里的副本，不影响 Factory 和 Droid 的登录。"
     },
     "toast": {
       "added": "已新增 {{service}} 帳號。",

@@ -18,6 +18,11 @@ export const subscriptionApi = {
   /** Claude Code 默认登录的套餐（没绑账号的官方卡显示） */
   getClaudeDefaultPlan: (): Promise<ClaudeAccountPlan | null> =>
     invoke("get_claude_default_plan"),
+  /** Factory（Droid）官方账号的额度；accountId 为 null 时用默认账号。 */
+  getFactoryAccountQuota: (
+    accountId: string | null,
+  ): Promise<SubscriptionQuota> =>
+    invoke("factory_account_quota", { accountId }),
   getAgyAccountQuota: (accountId: string): Promise<SubscriptionQuota> =>
     invoke("agy_account_quota", { accountId }),
   /** 只读本地保存的 Antigravity 额度快照，不读钥匙串、不启动 `agy`。 */

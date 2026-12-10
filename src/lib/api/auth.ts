@@ -8,7 +8,8 @@ export type ManagedAuthProvider =
   | "agy_oauth"
   | "workbuddy_account"
   | "codebuddy_oauth"
-  | "claude_official";
+  | "claude_official"
+  | "factory_oauth";
 
 export type CodexLoginMethod = "browser" | "device_code";
 /**
@@ -348,6 +349,13 @@ export interface ClaudeLoginSwitchStatus {
   blocked: "wsl" | "overrideDir" | null;
   /** Claude Code 现在登录的账号 key */
   live: string | null;
+}
+
+/** 添加一个 Factory（Droid）API Key（fk-…），whoami 验证后收录，返回收录好的账号。 */
+export async function factoryAccountAddApiKey(
+  apiKey: string,
+): Promise<ManagedAuthAccount> {
+  return invoke<ManagedAuthAccount>("factory_account_add_api_key", { apiKey });
 }
 
 export async function getClaudeLoginSwitch(): Promise<ClaudeLoginSwitchStatus> {

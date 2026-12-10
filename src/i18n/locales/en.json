@@ -1066,6 +1066,7 @@
     "browsePlaceholderDsh": "e.g., /home/<your-username>/.dsh",
     "browsePlaceholderZcode": "e.g., /home/<your-username>/.zcode",
     "browsePlaceholderDroid": "e.g., /home/<your-username>/.factory",
+    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "Browse Directory",
     "resetDefault": "Reset to default directory (takes effect after saving)",
     "checkForUpdates": "Check for Updates",
@@ -1265,6 +1266,7 @@
     "hermes": "Hermes",
     "windsurf": "Windsurf",
     "droid": "Factory Droid",
+    "amp": "Amp",
     "pi": "Pi",
     "mcode": "MiniMax Code",
     "workbuddy": "WorkBuddy",
@@ -4694,7 +4696,10 @@
       "kimiMonthlyTotal": "Mo total",
       "kimiMonthlyCode": "Mo code",
       "credits": "Credits",
-      "copilotPremium": "Credits"
+      "copilotPremium": "Credits",
+      "droidCoreFiveHour": "Core 5h",
+      "droidCoreSevenDay": "Core Wk",
+      "droidCoreThirtyDay": "Core 30d"
     },
     "fiveHour": "5-hour",
     "sevenDay": "Weekly",
@@ -4718,6 +4723,9 @@
     "kimiMonthlyCode": "Monthly coding",
     "credits": "Credits",
     "copilotPremium": "Credits",
+    "droidCoreFiveHour": "Droid Core 5-hour",
+    "droidCoreSevenDay": "Droid Core weekly",
+    "droidCoreThirtyDay": "Droid Core 30-day",
     "copilotCompletions": "Completions",
     "copilotChat": "Chat",
     "copilotCount": "{{remaining}} of {{total}} left",
@@ -4781,6 +4789,7 @@
     "agyDesktopHelp": "Antigravity Desktop updates itself and can't be installed or uninstalled here. It shares MCP, Skills, and prompts under ~/.gemini/config with Antigravity CLI, and shares the same Antigravity entry in the sidebar.",
     "zcodeHelp": "ZCode is a desktop app and can't be installed or upgraded here; it updates itself. CC Switch connects to it through its config file (~/.zcode/v2/provider_config.json).",
     "droidHelp": "Install and update Droid with Factory's installer (brew install --cask droid, or curl -fsSL https://app.factory.ai/cli | sh). CC Switch connects to it through ~/.factory/settings.json (custom models) and ~/.factory/mcp.json.",
+    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads.",
     "desktopUnsupported": "Not supported on this system",
     "desktopConnected": "Connected",
     "desktopNotConnected": "Not connected",
@@ -5586,6 +5595,7 @@
       "agyHelp": "The shared official sign-in for Antigravity Desktop and CLI (agy). Only one account can be signed in at a time. Switch writes the selected account and clears stale desktop scope state so reopening Antigravity uses it. Add account opens a terminal running agy; sign in there and the account is added here automatically; if agy isn't installed but the Desktop app is, it opens the Desktop for you to sign in there. Quota is queried via agy's own /usage only when manually refreshed, so only the currently signed-in account can be checked; other accounts show the last cached quota.",
       "codebuddyHelp": "The official sign-in for CodeBuddy (both the China and international sites). To switch accounts, choose \"Switch CodeBuddy to this account\" in the account's … menu, or add the \"CodeBuddy Official Sign-in\" card linked to it in the provider list. \"Add account\" opens a terminal running codebuddy and adds the account here once you finish; if CodeBuddy is already signed in, it's signed out for now and can be restored if you give up. CodeBuddy refreshes its own tokens.",
       "workbuddyHelp": "The official sign-in of the WorkBuddy desktop app. CC Switch can't sign in to WorkBuddy for you; it can only save the account WorkBuddy is signed in with (a snapshot of its sign-in files). To switch accounts, choose “Switch WorkBuddy to this account” in the account's … menu, or add the WorkBuddy Official Sign-in card linked to it in the provider list (only one official card is added at a time). Snapshots only work on this computer and are not synced.",
+      "factoryHelp": "Factory accounts used to query Droid official quota. Add account uses the same device-code sign-in as the Droid CLI, and CC Switch refreshes the token itself. You can also add a Factory API key (fk-…). The default account is the one the Droid official card queries. Tokens stay on this computer and do not change Droid's own sign-in.",
       "claudeHelpTerminal": "Official Claude Code subscription accounts (Pro / Max / Team). The Claude config folder is overridden in Settings, so switching cards doesn't change Claude Code's sign-in. Pick an account on an official card and use Open Terminal on the card.",
       "claudeHelpWsl": "Official Claude Code subscription accounts (Pro / Max / Team). Not supported yet while the Claude config folder is in WSL.",
       "claudeHelp": "Official Claude Code subscription accounts (Pro / Max / Team). Pick an account on a Claude official card: after switching to the card, Claude Code's sign-in changes to it right away. To use several accounts at once, use Open Terminal on the card. Sign-in tokens stay on this computer and are never uploaded, refreshed or signed out. The first switch saves the account Claude Code is signed in to now; switching ends Remote Control and rebuilds the prompt cache."
@@ -5625,6 +5635,16 @@
       "linkCopied": "Sign-in link copied.",
       "linkNote": "Sign-in link copied. Open it in the browser you want to use, sign in and grant access, and this updates automatically.",
       "linkCodeNote": "Sign-in link copied. Open it in the browser you want to use and enter the code; this updates on its own when you finish. Mind {{service}}'s terms of use."
+    },
+    "factory": {
+      "kindApiKey": "API Key",
+      "kindOauth": "OAuth",
+      "reauthNote": "Sign-in expired. Sign in again.",
+      "statusLoadFailed": "Couldn't load Factory accounts. Try again.",
+      "empty": "No Factory account yet. Add one in the browser, or paste an API key below.",
+      "apiKeyPlaceholder": "Paste a Factory API key (fk-…)",
+      "addApiKey": "Add API key",
+      "removeNote": "Removes only the copy stored in CC Switch. Factory and Droid stay signed in."
     },
     "toast": {
       "added": "{{service}} account added.",

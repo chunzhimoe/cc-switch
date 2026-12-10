@@ -792,6 +792,9 @@ enum TierGroup {
     AgyThirdPartyFiveHour,
     AgyThirdPartyWeekly,
     AgyArgon,
+    DroidCoreFiveHour,
+    DroidCoreWeekly,
+    DroidCoreThirtyDay,
 }
 
 const TIER_GROUPS: &[(TierGroup, &[&str])] = {
@@ -816,6 +819,18 @@ const TIER_GROUPS: &[(TierGroup, &[&str])] = {
         (TierGroup::GeminiFlash, &[s::TIER_GEMINI_FLASH]),
         (TierGroup::GeminiFlashLite, &[s::TIER_GEMINI_FLASH_LITE]),
         (TierGroup::Premium, &["premium"]),
+        (
+            TierGroup::DroidCoreFiveHour,
+            &[crate::services::factory_account::TIER_CORE_FIVE_HOUR],
+        ),
+        (
+            TierGroup::DroidCoreWeekly,
+            &[crate::services::factory_account::TIER_CORE_SEVEN_DAY],
+        ),
+        (
+            TierGroup::DroidCoreThirtyDay,
+            &[crate::services::factory_account::TIER_CORE_THIRTY_DAY],
+        ),
         (
             TierGroup::AgyGeminiFiveHour,
             &[crate::services::subscription_agy::TIER_AGY_GEMINI_FIVE_HOUR],
@@ -860,6 +875,9 @@ fn tier_label(texts: &TrayTexts, group: TierGroup, tier_name: &str) -> &'static 
         TierGroup::AgyThirdPartyFiveHour => texts.tier_agy_third_party_five_hour,
         TierGroup::AgyThirdPartyWeekly => texts.tier_agy_third_party_weekly,
         TierGroup::AgyArgon => texts.tier_agy_argon_weekly,
+        TierGroup::DroidCoreFiveHour => "Droid Core 5h",
+        TierGroup::DroidCoreWeekly => "Droid Core 7d",
+        TierGroup::DroidCoreThirtyDay => "Droid Core 30d",
     }
 }
 
@@ -879,6 +897,9 @@ fn tier_short_label(texts: &TrayTexts, group: TierGroup, tier_name: &str) -> &'s
         TierGroup::GeminiFlashLite => "Lite",
         TierGroup::Premium => "Credits",
         // Antigravity 每档一行，短名带上窗口才分得清（列宽随最长短名放宽，见面板 `shortLabelWidth`）
+        TierGroup::DroidCoreFiveHour => "Core 5h",
+        TierGroup::DroidCoreWeekly => "Core 7d",
+        TierGroup::DroidCoreThirtyDay => "Core 30d",
         TierGroup::AgyGeminiFiveHour => "Gemini 5h",
         TierGroup::AgyGeminiWeekly => "Gemini 7d",
         TierGroup::AgyThirdPartyFiveHour => "Claude 5h",
@@ -3964,10 +3985,11 @@ pub(crate) async fn refresh_all_usage_in_tray(app: &tauri::AppHandle) {
                             .map(|_| ())
                     }
                     TrayUsageSource::Script => crate::commands::queryProviderUsage(
-                        app_clone,
+                        app_clone.clone(),
                         state,
                         copilot_state,
                         xai_state,
+                        app_clone.state::<crate::commands::FactoryAccountState>(),
                         provider_id.clone(),
                         app_str,
                     )
@@ -4095,6 +4117,7 @@ pub(crate) async fn refresh_panel_provider_usage(app: &tauri::AppHandle) {
                 app.state::<AppState>(),
                 app.state::<CopilotAuthState>(),
                 app.state::<crate::commands::XaiOAuthState>(),
+                app.state::<crate::commands::FactoryAccountState>(),
                 provider_id.clone(),
                 app_type.as_str().to_string(),
             )

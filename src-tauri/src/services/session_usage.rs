@@ -211,6 +211,10 @@ pub fn sync_all_unlocked(db: &Database) -> SessionSyncResult {
                 "Devin",
                 crate::services::session_usage_devin::sync_devin_usage,
             ),
+            (
+                "Droid",
+                crate::services::session_usage_droid::sync_droid_usage,
+            ),
         ],
     );
     notify_sync_result(&result);

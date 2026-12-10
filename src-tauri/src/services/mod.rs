@@ -14,6 +14,7 @@ pub mod dsh_account;
 pub mod env_checker;
 pub mod env_manager;
 pub mod exchange_rates;
+pub mod factory_account;
 pub mod ip_diagnostics;
 pub mod kimi_oauth;
 pub mod mcp;
@@ -65,10 +66,12 @@ pub use skill::SkillService;
 pub use speedtest::{EndpointLatency, SpeedtestService};
 pub use usage_cache::UsageCache;
 
+pub mod session_usage_amp;
 pub mod session_usage_codebuddy;
 pub mod session_usage_codebuddy_ide;
 pub mod session_usage_copilot;
 pub mod session_usage_devin;
+pub mod session_usage_droid;
 pub mod session_usage_kimi;
 pub mod session_usage_mcode;
 

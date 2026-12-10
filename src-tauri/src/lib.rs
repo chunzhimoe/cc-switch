@@ -1362,6 +1362,12 @@ pub fn run() {
                 let manager = WorkBuddyAccountManager::new(crate::config::get_app_config_dir());
                 app.manage(commands::WorkBuddyAccountState(Arc::new(manager)));
             }
+            // Factory（Droid）官方账号（授权中心登录、查官方额度）
+            {
+                use crate::services::factory_account::FactoryAccountManager;
+                let manager = FactoryAccountManager::new(crate::config::get_app_config_dir());
+                app.manage(commands::FactoryAccountState(Arc::new(manager)));
+            }
             // CodeBuddy 官方账号（授权中心收录、切 CodeBuddy 的全局登录）
             {
                 use crate::services::codebuddy_account::CodebuddyAccountManager;
@@ -2024,6 +2030,8 @@ pub fn run() {
             commands::workbuddy_account_prepare_new_login,
             commands::workbuddy_account_open_app,
             commands::workbuddy_account_quota,
+            commands::factory_account_add_api_key,
+            commands::factory_account_quota,
             commands::codebuddy_account_live,
             commands::codebuddy_account_import_current,
             commands::codebuddy_account_open_login_terminal,

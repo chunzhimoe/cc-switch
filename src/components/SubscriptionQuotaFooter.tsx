@@ -73,6 +73,10 @@ export const TIER_I18N_KEYS: Record<string, string> = {
   credits: "subscription.credits",
   // GitHub Copilot
   premium: "subscription.copilotPremium",
+  // Factory（Droid）的 Droid Core 额度窗口（标准窗口用上面的通用档）
+  droid_core_five_hour: "subscription.droidCoreFiveHour",
+  droid_core_seven_day: "subscription.droidCoreSevenDay",
+  droid_core_30_day: "subscription.droidCoreThirtyDay",
 };
 
 /** 卡片上不显示的档（展开时仍列出） */

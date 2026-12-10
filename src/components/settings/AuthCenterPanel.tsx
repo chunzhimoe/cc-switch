@@ -9,6 +9,7 @@ import { CodebuddyAccountSection } from "@/components/providers/forms/CodebuddyA
 import { KimiAccountLogin } from "@/components/providers/KimiAccountLogin";
 import { DshAccountLogin } from "@/components/providers/DshAccount";
 import { WorkBuddyAccountSection } from "@/components/settings/auth/WorkBuddyAccountSection";
+import { FactoryAccountSection } from "@/components/settings/auth/FactoryAccountSection";
 import { canSwitchAgyAccount } from "@/lib/authBinding";
 import { useAuthOpenBrowser, writeAuthOpenBrowser } from "@/lib/authLoginLink";
 import type { AuthCenterTarget } from "@/lib/api";
@@ -127,6 +128,11 @@ const AUTH_CARDS: readonly AuthCard[] = [
     target: "codebuddy_oauth",
     apps: ["codebuddy"],
     render: (helpSide) => <CodebuddyAccountSection helpSide={helpSide} />,
+  },
+  {
+    target: "factory_oauth",
+    apps: ["droid"],
+    render: (helpSide) => <FactoryAccountSection helpSide={helpSide} />,
   },
 ];
 

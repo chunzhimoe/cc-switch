@@ -584,6 +584,7 @@ pub async fn queryProviderUsage(
     state: State<'_, AppState>,
     copilot_state: State<'_, CopilotAuthState>,
     xai_state: State<'_, XaiOAuthState>,
+    factory_state: State<'_, crate::commands::FactoryAccountState>,
     #[allow(non_snake_case)] providerId: String, // 使用 camelCase 匹配前端
     app: String,
 ) -> Result<crate::provider::UsageResult, String> {
@@ -600,6 +601,7 @@ pub async fn queryProviderUsage(
         &state,
         &copilot_state,
         &xai_state,
+        &factory_state,
         app_type.clone(),
         &providerId,
     )
@@ -670,6 +672,7 @@ async fn query_provider_usage_inner(
     state: &AppState,
     copilot_state: &CopilotAuthState,
     xai_state: &XaiOAuthState,
+    factory_state: &crate::commands::FactoryAccountState,
     app_type: AppType,
     provider_id: &str,
 ) -> Result<crate::provider::UsageResult, String> {
@@ -879,6 +882,13 @@ async fn query_provider_usage_inner(
             )
             .await
             .map_err(|e| format!("Failed to query subscription quota: {e}"))?
+        } else if matches!(app_type, AppType::Droid) {
+            // Droid 官方卡的额度走授权中心的 Factory 账号（factory_accounts.json）
+            factory_state
+                .0
+                .quota(None)
+                .await
+                .map_err(|e| format!("Failed to query subscription quota: {e}"))?
         } else {
             crate::services::subscription::get_subscription_quota(app_type.as_str())
                 .await

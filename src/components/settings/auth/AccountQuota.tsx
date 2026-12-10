@@ -38,6 +38,7 @@ import {
   useAgyAccountQuota,
   useCodebuddyAccountQuota,
   useClaudeAccountQuota,
+  useFactoryAccountQuota,
   useKimiAccountQuota,
   useXaiOauthQuotaByAccountId,
 } from "@/lib/query/subscription";
@@ -749,6 +750,11 @@ export function CodebuddyAccountQuota({
 /** Claude 官方账号的订阅额度（get_claude_account_quota(accountId)，不用先切号） */
 export const ClaudeAccountQuota = subscriptionAccountQuota(
   useClaudeAccountQuota,
+);
+
+/** Factory（Droid）官方账号的额度（factory_account_quota(accountId)，不用先切号） */
+export const FactoryAccountQuota = subscriptionAccountQuota(
+  useFactoryAccountQuota,
 );
 
 /**
