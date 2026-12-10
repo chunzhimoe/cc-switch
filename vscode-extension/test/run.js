@@ -32,12 +32,12 @@ const test = (name, fn) => tests.push({ name, fn });
 test('builtin catalog has unique ids and required commands', () => {
   const ids = BUILTIN_AGENTS.map((a) => a.id);
   assert.equal(new Set(ids).size, ids.length);
+  assert.ok(!ids.includes('amp'));
   for (const id of [
     'claude',
     'codex',
     'gemini',
     'droid',
-    'amp',
     'opencode',
     'grok',
     'kimi',
@@ -98,7 +98,6 @@ test('path helpers', () => {
     '/home/u/.local/bin',
     '/opt/homebrew/bin',
     '/home/u/.factory/bin',
-    '/home/u/.amp/bin',
     '/home/u/.bun/bin',
     '/home/u/.npm-global/bin',
   ]) {
@@ -129,7 +128,6 @@ test('resolveCommand prefers PATH and flags extra-dir hits', async () => {
     path: '/home/u/.factory/bin/droid',
     onPath: false,
   });
-  assert.equal(await resolveCommand('amp', opts), undefined);
   assert.deepEqual(await resolveCommand('~/.factory/bin/droid', opts), {
     path: '/home/u/.factory/bin/droid',
     onPath: false,

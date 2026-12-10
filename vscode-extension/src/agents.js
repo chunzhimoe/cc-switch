@@ -43,14 +43,6 @@ const BUILTIN_AGENTS = [
     homepage: 'https://docs.factory.ai',
   },
   {
-    id: 'amp',
-    label: 'Amp',
-    command: 'amp',
-    prompt: 'none',
-    install: 'npm install -g @sourcegraph/amp',
-    homepage: 'https://ampcode.com',
-  },
-  {
     id: 'opencode',
     label: 'OpenCode',
     command: 'opencode',
@@ -188,7 +180,6 @@ function defaultSearchDirs(home, platform, env) {
       e.LOCALAPPDATA && path.win32.join(e.LOCALAPPDATA, 'Programs'),
       path.win32.join(home, '.local', 'bin'),
       path.win32.join(home, '.factory', 'bin'),
-      path.win32.join(home, '.amp', 'bin'),
       path.win32.join(home, '.bun', 'bin'),
       path.win32.join(home, 'scoop', 'shims'),
     ];
@@ -199,7 +190,6 @@ function defaultSearchDirs(home, platform, env) {
     '/opt/homebrew/bin',
     '/usr/local/bin',
     path.posix.join(home, '.factory', 'bin'),
-    path.posix.join(home, '.amp', 'bin'),
     path.posix.join(home, '.bun', 'bin'),
     path.posix.join(home, '.npm-global', 'bin'),
     path.posix.join(home, '.volta', 'bin'),

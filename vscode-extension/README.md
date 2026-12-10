@@ -4,8 +4,8 @@
 
 ## 功能
 
-- **Agent 列表**：内置 Claude Code（`claude`）、Codex（`codex`）、Gemini CLI（`gemini`）、Factory Droid（`droid`）、Amp（`amp`）、OpenCode（`opencode`）、Grok（`grok`）、Kimi Code（`kimi`）、GitHub Copilot CLI（`copilot`）、Qwen Code（`qwen`）、Cursor Agent（`cursor-agent`）、Pi（`pi`）。
-  - 在 `PATH` 以及 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、`~/.factory/bin`、`~/.amp/bin`、`~/.bun/bin`、`~/.npm-global/bin` 等常见目录中检测是否已安装。
+- **Agent 列表**：内置 Claude Code（`claude`）、Codex（`codex`）、Gemini CLI（`gemini`）、Factory Droid（`droid`）、OpenCode（`opencode`）、Grok（`grok`）、Kimi Code（`kimi`）、GitHub Copilot CLI（`copilot`）、Qwen Code（`qwen`）、Cursor Agent（`cursor-agent`）、Pi（`pi`）。
+  - 在 `PATH` 以及 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、`~/.factory/bin`、`~/.bun/bin`、`~/.npm-global/bin` 等常见目录中检测是否已安装。
   - 点击或行内 ▶ 启动；右键可选择「在右侧编辑器列启动」「在当前编辑器组启动」「在底部面板启动」「带提示词启动」「在指定目录启动」。
   - 未检测到时可「仍然启动」（终端里的 PATH 可能更完整）、复制安装命令或打开主页。
 - **会话**：列出由本插件启动的 Agent 终端（名称、目录、开始时间），点击聚焦终端，行内可结束会话或审查本次会话的更改。终端关闭后会话标记为「已结束」，仍可审查。
@@ -80,7 +80,7 @@ node vscode-extension/test/run.js
 
 CC Switch Agents adds an activity bar container with three views:
 
-- **Agents**: built-in catalog of AI coding CLIs (Claude Code, Codex, Gemini CLI, Factory Droid, Amp, OpenCode, Grok, Kimi Code, GitHub Copilot CLI, Qwen Code, Cursor Agent, Pi) with installed/not-found detection, plus `ccSwitchAgents.customAgents`. Click to launch; the context menu offers launching beside the editor, in the current editor group, in the panel, with an initial prompt, or in another folder.
+- **Agents**: built-in catalog of AI coding CLIs (Claude Code, Codex, Gemini CLI, Factory Droid, OpenCode, Grok, Kimi Code, GitHub Copilot CLI, Qwen Code, Cursor Agent, Pi) with installed/not-found detection, plus `ccSwitchAgents.customAgents`. Click to launch; the context menu offers launching beside the editor, in the current editor group, in the panel, with an initial prompt, or in another folder.
 - **Sessions**: terminals started by the extension. Click to focus, kill inline, review the session's changes.
 - **Changes**: Git changes per repository through the built-in Git extension, with click-to-diff. Each launch records HEAD; "Show Changes Since Session Start" and "Review Changes from This Session" (multi-diff editor, VS Code 1.86+) compare the working tree against that commit.
 

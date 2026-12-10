@@ -470,7 +470,6 @@ fn provider_name_coalesce(log_alias: &str, provider_alias: &str) -> String {
          WHEN {log_alias}.provider_id = '_omp_session' THEN 'Oh My Pi (Session)' \
          WHEN {log_alias}.provider_id = '_devin_session' THEN 'Devin (Session)' \
          WHEN {log_alias}.provider_id = '_droid_session' THEN 'Droid (Session)' \
-         WHEN {log_alias}.provider_id = '_amp_session' THEN 'Amp (Session)' \
          ELSE {log_alias}.provider_id END)"
     )
 }
