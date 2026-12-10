@@ -87,9 +87,8 @@ impl AmpDocument {
         } else {
             source
         };
-        let document = JsoncDocument::parse(source).map_err(|e| {
-            AppError::Config(format!("Invalid Amp config {}: {e}", path.display()))
-        })?;
+        let document = JsoncDocument::parse(source)
+            .map_err(|e| AppError::Config(format!("Invalid Amp config {}: {e}", path.display())))?;
         Ok(Self {
             path: path.to_path_buf(),
             previous_contents,

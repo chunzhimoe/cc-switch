@@ -49,7 +49,7 @@ fn row_to_installed_skill(row: &rusqlite::Row<'_>) -> rusqlite::Result<Installed
             windsurf: row.get(26)?,
             droid: row.get(27)?,
             amp: row.get(28)?,
-            },
+        },
         installed_at: row.get(14)?,
         content_hash: row.get(15)?,
         updated_at: row.get::<_, i64>(16).unwrap_or(0),

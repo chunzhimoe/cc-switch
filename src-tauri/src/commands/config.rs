@@ -169,7 +169,9 @@ pub async fn get_config_status(
         }),
         AppType::Amp => Ok(ConfigStatus {
             exists: crate::amp_config::get_amp_settings_path().exists(),
-            path: crate::amp_config::get_amp_dir().to_string_lossy().into_owned(),
+            path: crate::amp_config::get_amp_dir()
+                .to_string_lossy()
+                .into_owned(),
         }),
     }
 }

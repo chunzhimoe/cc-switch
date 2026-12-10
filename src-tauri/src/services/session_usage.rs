@@ -215,10 +215,7 @@ pub fn sync_all_unlocked(db: &Database) -> SessionSyncResult {
                 "Droid",
                 crate::services::session_usage_droid::sync_droid_usage,
             ),
-            (
-                "Amp",
-                crate::services::session_usage_amp::sync_amp_usage,
-            ),
+            ("Amp", crate::services::session_usage_amp::sync_amp_usage),
         ],
     );
     notify_sync_result(&result);

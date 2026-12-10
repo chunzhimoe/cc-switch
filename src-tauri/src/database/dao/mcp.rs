@@ -55,7 +55,7 @@ fn row_to_mcp_server(row: &Row<'_>) -> rusqlite::Result<(String, McpServer)> {
                 windsurf: row.get(23)?,
                 droid: row.get(24)?,
                 amp: row.get(25)?,
-                },
+            },
             description,
             homepage,
             docs,

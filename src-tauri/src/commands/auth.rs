@@ -242,7 +242,10 @@ pub(crate) fn map_factory_account(
         login: account.label(),
         avatar_url: None,
         authenticated_at: account.authenticated_at,
-        github_domain: account.region.clone().unwrap_or_else(|| "factory.ai".to_string()),
+        github_domain: account
+            .region
+            .clone()
+            .unwrap_or_else(|| "factory.ai".to_string()),
         reauth_required: false,
         requires_reauth: account.requires_reauth,
         login_expires_at: None,
@@ -434,7 +437,7 @@ pub async fn auth_start_login(
                 login_surface: None,
             })
         }
-        AUTH_PROVIDER_WORKBUDDY_ACCOUNT => Err(workbuddy_login_unsupported()),        // 终端登录：打开终端跑 `codebuddy`，凭据文件变了就收录。已经登着号时先写登出标记，
+        AUTH_PROVIDER_WORKBUDDY_ACCOUNT => Err(workbuddy_login_unsupported()), // 终端登录：打开终端跑 `codebuddy`，凭据文件变了就收录。已经登着号时先写登出标记，
         // CLI 才会直接进登录界面（见 `CodebuddyAccountManager::start_login`）。
         // 既没有用户码也没有授权页，device_code 放这次登录的 id。
         AUTH_PROVIDER_CODEBUDDY_OAUTH => {
@@ -555,7 +558,8 @@ pub async fn auth_poll_for_account(
             let default = factory_state.0.default_account_id().await;
             Ok(Some(map_factory_account(account, default.as_deref())))
         }
-        AUTH_PROVIDER_WORKBUDDY_ACCOUNT => Err(workbuddy_login_unsupported()),        AUTH_PROVIDER_CODEBUDDY_OAUTH => {
+        AUTH_PROVIDER_WORKBUDDY_ACCOUNT => Err(workbuddy_login_unsupported()),
+        AUTH_PROVIDER_CODEBUDDY_OAUTH => {
             let Some(account) = codebuddy_state
                 .0
                 .poll_login(&device_code)
@@ -759,7 +763,8 @@ pub async fn auth_get_status(
                 uncollected_login: None,
             })
         }
-        AUTH_PROVIDER_CLAUDE_OFFICIAL => {            let accounts = claude_state.0.list().await;
+        AUTH_PROVIDER_CLAUDE_OFFICIAL => {
+            let accounts = claude_state.0.list().await;
             Ok(ManagedAuthStatus {
                 provider: auth_provider.to_string(),
                 authenticated: !accounts.is_empty(),

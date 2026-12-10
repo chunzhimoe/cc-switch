@@ -1,6 +1,7 @@
 mod agy_config;
 #[cfg(all(test, unix))]
 mod agy_smoke_tests;
+mod amp_config;
 mod app_config;
 mod app_store;
 mod app_update;
@@ -20,7 +21,6 @@ mod copilot_vscode;
 mod database;
 mod deeplink;
 mod droid_config;
-mod amp_config;
 mod dsh_config;
 mod error;
 #[cfg(test)]
