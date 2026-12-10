@@ -1020,6 +1020,7 @@ describe("UnifiedSkillsPanel", () => {
           windsurf: false,
           zcode: true,
           droid: false,
+          amp: false,
         },
       },
     ]);

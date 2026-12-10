@@ -50,7 +50,10 @@ export const FactoryAccountSection: React.FC<FactoryAccountSectionProps> = ({
     cancelAuth,
     refetchStatus,
   } = useManagedAuth("factory_oauth");
-  const accountUsers = useManagedAccountUsers("factory_oauth", defaultAccountId);
+  const accountUsers = useManagedAccountUsers(
+    "factory_oauth",
+    defaultAccountId,
+  );
   const [removeTarget, setRemoveTarget] =
     React.useState<ManagedAccountRemoveTarget | null>(null);
   const [apiKeyInput, setApiKeyInput] = React.useState("");
