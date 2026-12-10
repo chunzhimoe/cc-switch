@@ -1,0 +1,26 @@
+{
+  "version": "4.0.55",
+  "items": [
+    {
+      "type": "new",
+      "zh": "管理本机 Devin Fusion BYOK 配置并备份、恢复",
+      "zh-TW": "管理本機 Devin Fusion BYOK 設定並備份、還原",
+      "en": "Manage, back up, and restore local Devin Fusion BYOK settings from Windsurf",
+      "ja": "Windsurf から Devin Fusion BYOK のローカル設定を管理・バックアップ・復元"
+    },
+    {
+      "type": "improve",
+      "zh": "Droid 新增 Magpie 预设，可调整上下文和推理等参数",
+      "zh-TW": "Droid 新增 Magpie 預設，可調整上下文和推理等參數",
+      "en": "Droid adds Magpie presets and controls for context, reasoning, and more",
+      "ja": "Droid に Magpie プリセットとコンテキスト・推論などの設定を追加"
+    },
+    {
+      "type": "improve",
+      "zh": "移除 Amp 集成，保留本机历史数据",
+      "zh-TW": "移除 Amp 整合，保留本機歷史資料",
+      "en": "Remove the Amp integration without deleting local history",
+      "ja": "ローカルの履歴は残したまま Amp 連携を削除"
+    }
+  ]
+}
