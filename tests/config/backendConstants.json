@@ -141,7 +141,8 @@
     "codebuddy": null,
     "zcode": null,
     "droid": null,
-    "windsurf": null
+    "windsurf": null,
+    "amp": null
   },
   "userAgentValid": {
     "": true,
@@ -358,7 +359,8 @@
         "codebuddy",
         "zcode",
         "droid",
-        "windsurf"
+        "windsurf",
+        "amp"
       ]
     },
     {
@@ -381,6 +383,7 @@
         "zcode",
         "droid",
         "windsurf",
+        "amp",
         "grokbuild",
         "opencode",
         "openclaw",
@@ -403,6 +406,7 @@
         "zcode",
         "droid",
         "windsurf",
+        "amp",
         "gemini",
         "grokbuild",
         "opencode",
@@ -437,6 +441,7 @@
         "zcode",
         "droid",
         "windsurf",
+        "amp",
         "claude-desktop",
         "codex",
         "gemini",
