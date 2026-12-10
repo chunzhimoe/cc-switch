@@ -962,6 +962,7 @@ pub async fn auth_set_default_account(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+#[allow(clippy::too_many_arguments)]
 pub async fn auth_logout(
     app: tauri::AppHandle,
     auth_provider: String,

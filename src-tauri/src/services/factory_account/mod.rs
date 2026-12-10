@@ -1005,7 +1005,7 @@ pub(crate) fn jwt_claims(token: &str) -> Option<Value> {
 /// JWT 的 `exp`（秒）→ 毫秒
 pub(crate) fn jwt_exp_ms(token: &str) -> Option<i64> {
     let exp = jwt_claims(token)?.get("exp")?.as_f64()?;
-    (exp.is_finite() && exp > 0.0).then(|| (exp * 1000.0) as i64)
+    (exp.is_finite() && exp > 0.0).then_some((exp * 1000.0) as i64)
 }
 
 fn jwt_claim_text(token: &str, claim: &str) -> Option<String> {

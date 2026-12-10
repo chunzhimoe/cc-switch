@@ -48,10 +48,6 @@ pub fn get_amp_settings_path() -> PathBuf {
     }
 }
 
-pub fn get_amp_agents_md_path() -> PathBuf {
-    get_amp_dir().join("AGENTS.md")
-}
-
 pub fn get_amp_skills_dir() -> PathBuf {
     get_amp_dir().join("skills")
 }
