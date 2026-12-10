@@ -120,15 +120,13 @@ type Row =
   | { kind: "desktop" }
   | { kind: "workbuddy" }
   | { kind: "zcode" }
-  | { kind: "droid" }
-  | { kind: "amp" };
+  | { kind: "droid" };
 
 const ROW_BY_APP = Object.fromEntries([
   ["claude-desktop", { kind: "desktop" }],
   ["workbuddy", { kind: "workbuddy" }],
   ["zcode", { kind: "zcode" }],
   ["droid", { kind: "droid" }],
-  ["amp", { kind: "amp" }],
   ...TOOL_NAMES.map((tool) => [TOOL_APP_IDS[tool], { kind: "tool", tool }]),
 ]) as Record<AppId, Row>;
 
@@ -147,9 +145,7 @@ const rowKey = (row: Row): AppId =>
         ? "zcode"
         : row.kind === "droid"
           ? "droid"
-          : row.kind === "amp"
-            ? "amp"
-            : TOOL_APP_IDS[row.tool];
+          : TOOL_APP_IDS[row.tool];
 
 // 只上下拖，且停在本组的列表框里：列表框裁掉超出的部分，拖出去整行会看不见
 const verticalDragModifiers: Modifier[] = [
@@ -237,11 +233,6 @@ export function AppsPage() {
     queryFn: () => settingsApi.getConfigStatus("droid"),
     staleTime: 30_000,
   });
-  const { data: ampStatus, isPending: isAmpStatusPending } = useQuery({
-    queryKey: ["config-status", "amp"],
-    queryFn: () => settingsApi.getConfigStatus("amp"),
-    staleTime: 30_000,
-  });
   const {
     data: agyDesktopStatus,
     isPending: isAgyDesktopStatusPending,
@@ -267,9 +258,6 @@ export function AppsPage() {
     }
     if (row.kind === "droid") {
       return isDroidStatusPending ? null : Boolean(droidStatus?.exists);
-    }
-    if (row.kind === "amp") {
-      return isAmpStatusPending ? null : Boolean(ampStatus?.exists);
     }
     const info = tools.toolVersionByName.get(row.tool);
     const report = tools.installReports?.[row.tool];
@@ -499,24 +487,7 @@ export function AppsPage() {
   );
 
   const renderRow = (row: Row, section: RowSection["key"]) =>
-    row.kind === "amp" ? (
-      <AppRow
-        key="amp"
-        app="amp"
-        name={<span className="truncate">{APP_DISPLAY_NAME.amp}</span>}
-        version={
-          <span className="inline-flex items-center gap-1 text-caption text-fg-2">
-            {ampStatus?.exists
-              ? t("appsPage.desktopConnected")
-              : t("appsPage.desktopNotConnected")}
-            <HelpTip title={APP_DISPLAY_NAME.amp} align="end">
-              {t("appsPage.ampHelp")}
-            </HelpTip>
-          </span>
-        }
-        visibility={visibilitySwitch("amp")}
-      />
-    ) : row.kind === "droid" ? (
+    row.kind === "droid" ? (
       <AppRow
         key="droid"
         app="droid"

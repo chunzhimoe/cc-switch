@@ -270,7 +270,6 @@ pub fn import_from_opencode(config: &mut MultiAppConfig) -> Result<usize, AppErr
                         zcode: false,
                         droid: false,
                         windsurf: false,
-                        amp: false,
                     },
                     description: None,
                     homepage: None,

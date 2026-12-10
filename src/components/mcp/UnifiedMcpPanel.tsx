@@ -117,7 +117,6 @@ const IMPORT_SOURCE_FILES: Record<
   zcode: { file: "~/.zcode/cli/config.json" },
   droid: { file: "~/.factory/mcp.json" },
   windsurf: { file: "~/.codeium/windsurf/mcp_config.json" },
-  amp: { file: "~/.config/amp/settings.json" },
 };
 
 /** 先写配置文件、成功后才入库的应用：写失败时开关没变，重试要逐行重写 */

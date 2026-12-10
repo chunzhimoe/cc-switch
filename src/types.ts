@@ -578,7 +578,6 @@ export interface Settings {
   zcodeConfigDir?: string;
   // 覆盖 Factory Droid 配置目录（相当于 ~/.factory，可选）
   droidConfigDir?: string;
-  ampConfigDir?: string;
   // 覆盖 DeepSeek Harness 主目录（相当于 DSH_HOME，可选）
   dshConfigDir?: string;
 
@@ -927,7 +926,6 @@ export interface McpApps {
   omp?: boolean;
   zcode?: boolean;
   droid?: boolean;
-  amp?: boolean;
 }
 
 // MCP 服务器条目（v3.7.0 统一结构）

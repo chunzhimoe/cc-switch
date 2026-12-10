@@ -88,7 +88,6 @@ const createDefaultProviders = (): ProvidersByApp => ({
   codebuddy: {},
   zcode: {},
   droid: {},
-  amp: {},
 });
 
 const createDefaultCurrent = (): CurrentProviderState => ({
@@ -112,7 +111,6 @@ const createDefaultCurrent = (): CurrentProviderState => ({
   codebuddy: "",
   zcode: "",
   droid: "",
-  amp: "",
 });
 
 let providers = createDefaultProviders();

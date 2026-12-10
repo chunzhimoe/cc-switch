@@ -49,13 +49,11 @@ macro_rules! app_flags {
             pub omp: bool,
             #[serde(default)]
             pub windsurf: bool,
-            #[serde(default)]
-            pub amp: bool,
         }
 
         impl $name {
             /// [`Self::enabled_apps`] 的顺序：同步、移除都按它走，不要随意调整
-            const ORDER: [AppType; 19] = [
+            const ORDER: [AppType; 18] = [
                 AppType::Claude,
                 AppType::Codex,
                 AppType::Gemini,
@@ -74,7 +72,6 @@ macro_rules! app_flags {
                 AppType::ZCode,
                 AppType::Droid,
                 AppType::Windsurf,
-                AppType::Amp,
             ];
 
             fn slot(&mut self, app: &AppType) -> Option<&mut bool> {
@@ -97,7 +94,6 @@ macro_rules! app_flags {
                     AppType::ZCode => Some(&mut self.zcode),
                     AppType::Droid => Some(&mut self.droid),
                     AppType::Windsurf => Some(&mut self.windsurf),
-                    AppType::Amp => Some(&mut self.amp),
                     AppType::OpenClaw | AppType::ClaudeDesktop => None,
                 }
             }
@@ -356,7 +352,6 @@ pub enum AppType {
     ZCode,
     Droid,
     Windsurf,
-    Amp,
 }
 
 /// 一个应用支持哪些功能。每个应用都在 [`AppType::spec`] 里写全每一项，新增应用时漏写
@@ -525,13 +520,6 @@ impl AppType {
                 route_mode: false,
                 stack: false,
             },
-            AppType::Amp => AppSpec {
-                id: "amp",
-                additive: true,
-                local_proxy: false,
-                route_mode: false,
-                stack: false,
-            },
         }
     }
 
@@ -563,12 +551,11 @@ impl AppType {
             AppType::ZCode => "ZCode",
             AppType::Droid => "Factory Droid",
             AppType::Windsurf => "Windsurf",
-            AppType::Amp => "Amp",
         }
     }
 
     /// 所有应用，按默认顺序
-    pub const ALL: [AppType; 21] = [
+    pub const ALL: [AppType; 20] = [
         AppType::Claude,
         AppType::ClaudeDesktop,
         AppType::Codex,
@@ -589,7 +576,6 @@ impl AppType {
         AppType::ZCode,
         AppType::Droid,
         AppType::Windsurf,
-        AppType::Amp,
     ];
 
     pub fn all() -> impl Iterator<Item = AppType> {
@@ -657,11 +643,10 @@ impl FromStr for AppType {
             "zcode" | "z-code" | "z_code" => Ok(AppType::ZCode),
             "droid" | "factory-droid" | "factory_droid" => Ok(AppType::Droid),
             "windsurf" => Ok(AppType::Windsurf),
-            "amp" | "ampcode" | "amp-code" => Ok(AppType::Amp),
             other => Err(AppError::localized(
                 "unsupported_app",
-                format!("不支持的应用标识: '{other}'。可选值: claude, claude-desktop, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, droid, windsurf, amp。"),
-                format!("Unsupported app id: '{other}'. Allowed: claude, claude-desktop, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, droid, windsurf, amp."),
+                format!("不支持的应用标识: '{other}'。可选值: claude, claude-desktop, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, droid, windsurf。"),
+                format!("Unsupported app id: '{other}'. Allowed: claude, claude-desktop, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, droid, windsurf."),
             )),
         }
     }
@@ -1027,8 +1012,7 @@ impl MultiAppConfig {
             | AppType::Omp
             | AppType::Copilot
             | AppType::WorkBuddy
-            | AppType::Codebuddy
-            | AppType::Amp => return Ok(false),
+            | AppType::Codebuddy => return Ok(false),
         };
 
         prompts.insert(id, prompt);
@@ -1083,8 +1067,7 @@ impl MultiAppConfig {
                 | AppType::Omp
                 | AppType::Copilot
                 | AppType::WorkBuddy
-                | AppType::Codebuddy
-                | AppType::Amp => continue, // Pi didn't exist in v3.6.x, skip
+                | AppType::Codebuddy => continue, // Pi didn't exist in v3.6.x, skip
             };
 
             for (id, entry) in old_servers {

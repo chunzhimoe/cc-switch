@@ -8184,7 +8184,7 @@ impl ProviderService {
             | AppType::Copilot
             | AppType::WorkBuddy
             | AppType::Codebuddy => Ok(String::new()),
-            AppType::ZCode | AppType::Droid | AppType::Amp => Ok(String::new()),
+            AppType::ZCode | AppType::Droid => Ok(String::new()),
         }
     }
 
@@ -8212,7 +8212,7 @@ impl ProviderService {
             | AppType::Copilot
             | AppType::WorkBuddy
             | AppType::Codebuddy => Ok(String::new()),
-            AppType::ZCode | AppType::Droid | AppType::Amp => Ok(String::new()),
+            AppType::ZCode | AppType::Droid => Ok(String::new()),
         }
     }
 
@@ -9045,11 +9045,6 @@ impl ProviderService {
             }
             AppType::Droid => {
                 crate::droid_config::validate_provider(&provider.id, &provider.settings_config)?;
-            }
-            AppType::Amp => {
-                return Err(AppError::InvalidInput(
-                    "Amp providers are not managed by CC Switch".into(),
-                ));
             }
         }
 

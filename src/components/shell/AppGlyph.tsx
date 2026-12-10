@@ -25,7 +25,6 @@ export const APP_DISPLAY_NAME: Record<AppId, string> = {
   zcode: "ZCode",
   droid: "Factory Droid",
   windsurf: "Windsurf",
-  amp: "Amp",
 };
 
 const APP_ICON_NAME: Record<AppId, string> = {
@@ -49,7 +48,6 @@ const APP_ICON_NAME: Record<AppId, string> = {
   zcode: "zcode",
   droid: "droid",
   windsurf: "windsurf",
-  amp: "amp",
 };
 
 export type AppGlyphBadge = "terminal" | "desktop";

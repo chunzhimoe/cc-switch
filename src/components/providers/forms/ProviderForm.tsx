@@ -423,7 +423,6 @@ export function ProviderForm(props: ProviderFormProps) {
   if (props.appId === "kimi") return <KimiProviderForm {...props} />;
   if (props.appId === "copilot") return <CopilotProviderForm {...props} />;
   if (props.appId === "droid") return <DroidProviderForm {...props} />;
-  if (props.appId === "amp") return null;
   if (props.appId === "mcode" || props.appId === "dsh")
     return <McodeProviderForm {...props} />;
   if (props.appId === "workbuddy") return <WorkBuddyProviderForm {...props} />;

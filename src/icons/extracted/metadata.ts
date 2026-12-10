@@ -678,14 +678,6 @@ export const iconMetadata: Record<string, IconMetadata> = {
     keywords: ["droid", "factory", "factory droid", "byok"],
     defaultColor: "currentColor",
   },
-  amp: {
-    name: "amp",
-    displayName: "Amp",
-    category: "ai-provider",
-    shape: "tile",
-    keywords: ["amp", "ampcode", "sourcegraph"],
-    defaultColor: "currentColor",
-  },
   windsurf: {
     name: "windsurf",
     displayName: "Windsurf",

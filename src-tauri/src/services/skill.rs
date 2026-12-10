@@ -808,7 +808,7 @@ impl SkillService {
             | AppType::WorkBuddy
             | AppType::Codebuddy => {}
             AppType::ZCode => {}
-            AppType::Droid | AppType::Amp => {
+            AppType::Droid => {
                 if let Some(custom) = crate::settings::get_override_dir(app) {
                     return Ok(custom.join("skills"));
                 }
@@ -856,7 +856,6 @@ impl SkillService {
             AppType::Agy => home.join(".gemini").join("config").join("skills"),
             AppType::ZCode => crate::zcode_config::get_zcode_dir().join("skills"),
             AppType::Droid => home.join(".factory").join("skills"),
-            AppType::Amp => crate::amp_config::get_amp_skills_dir(),
         })
     }
 

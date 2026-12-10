@@ -130,7 +130,6 @@ const APP_SHORT_NAME: Record<AppId, string> = {
   zcode: "ZCode",
   droid: "Droid",
   windsurf: "Windsurf",
-  amp: "Amp",
 };
 
 export function appShortName(appType: string): string {

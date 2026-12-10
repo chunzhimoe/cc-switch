@@ -70,7 +70,6 @@ pub fn import_from_gemini(config: &mut MultiAppConfig) -> Result<usize, AppError
                         zcode: false,
                         droid: false,
                         windsurf: false,
-                        amp: false,
                     },
                     description: None,
                     homepage: None,

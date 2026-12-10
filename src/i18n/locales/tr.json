@@ -1062,7 +1062,6 @@
     "browsePlaceholderDsh": "örn. /home/<kullanıcı-adınız>/.dsh",
     "browsePlaceholderZcode": "örn. /home/<kullanıcı-adınız>/.zcode",
     "browsePlaceholderDroid": "örn. /home/<kullanıcı-adınız>/.factory",
-    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "Dizine Göz Atın",
     "resetDefault": "Varsayılan dizine sıfırla (kaydettikten sonra etkili olur)",
     "checkForUpdates": "Güncellemeleri Kontrol Et",
@@ -1256,7 +1255,6 @@
   "apps": {
     "claude": "Claude",
     "droid": "Factory Droid",
-    "amp": "Amp",
     "claudeCode": "Claude Code",
     "claudeDesktop": "Claude Desktop",
     "claude-desktop": "Claude Desktop",
@@ -4656,8 +4654,7 @@
     "workbuddyHelp": "WorkBuddy bir masaüstü uygulamasıdır; buradan kurulamaz veya yükseltilemez, kendini günceller. CC Switch ona yapılandırma dosyası (~/.workbuddy/models.json) üzerinden bağlanır.",
     "agyDesktopHelp": "Antigravity Desktop kendini günceller; buradan kurulamaz veya kaldırılamaz. ~/.gemini/config altındaki MCP, Skills ve istem yapılandırmasını Antigravity CLI ile ve kenar çubuğundaki aynı Antigravity girişini paylaşır.",
     "zcodeHelp": "ZCode bir masaüstü uygulamasıdır; buradan kurulamaz veya güncellenemez, kendini günceller. CC Switch ona yapılandırma dosyası (~/.zcode/v2/provider_config.json) üzerinden bağlanır.",
-    "droidHelp": "Droid, Factory'nin yükleyicisiyle kurulur ve güncellenir (brew install --cask droid veya curl -fsSL https://app.factory.ai/cli | sh). CC Switch ona ~/.factory/settings.json (özel modeller) ve ~/.factory/mcp.json üzerinden bağlanır.",
-    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads."
+    "droidHelp": "Droid, Factory'nin yükleyicisiyle kurulur ve güncellenir (brew install --cask droid veya curl -fsSL https://app.factory.ai/cli | sh). CC Switch ona ~/.factory/settings.json (özel modeller) ve ~/.factory/mcp.json üzerinden bağlanır."
   },
   "appPage": {
     "moreActions": "{{name}} için diğer işlemler",
@@ -5876,7 +5873,16 @@
     "modelHint": "API'ye gönderilen model tanımlayıcısı, ör. claude-sonnet-4-5.",
     "maxOutputTokens": "Maks. çıktı token'ı",
     "activationHint": "Kaydedince model ~/.factory/settings.json içindeki customModels'a eklenir. Kullanmak için Droid'in /model listesinden seçin.",
-    "jsonObjectRequired": "yapılandırma bir JSON nesnesi olmalıdır"
+    "jsonObjectRequired": "yapılandırma bir JSON nesnesi olmalıdır",
+    "baseUrlAnthropic": "/v1/messages öncesindeki API tabanını kullanın.",
+    "baseUrlOpenAI": "Genellikle /v1 ile biten API tabanını kullanın. /responses veya /chat/completions eklemeyin.",
+    "magpiePresetHint": "Model ID'yi Magpie kataloğunuzdan kopyalayın. Varsayılan yerel ağ geçidi API anahtarı olarak magpie kabul eder; farklı bir ağ geçidi kullanıyorsanız gerçek adresi ve anahtarı girin.",
+    "maxContextLimit": "Bağlam penceresi (girdi tokenları)",
+    "reasoningEffort": "Akıl yürütme düzeyi",
+    "baseModelId": "Droid yerleşik model ID'si",
+    "baseModelHint": "Akıl yürütme düzeylerini devralmak için karşılık gelen Droid yerleşik model ID'sini girin.",
+    "imageInput": "Görsel girişi",
+    "imageInputDisabled": "Devre dışı"
   },
   "zcode": {
     "addModel": "Model ekle",

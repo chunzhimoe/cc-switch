@@ -117,7 +117,6 @@ pub fn import_provider_from_deeplink(
             | AppType::Omp
             | AppType::ZCode
             | AppType::Droid
-            | AppType::Amp
     ) {
         // Display names may be Unicode, but these apps' native keys must pass their slug rules
         // (DeepSeek Harness only takes lowercase hyphenated ids, MCode ASCII letters and digits,
@@ -447,11 +446,6 @@ pub(crate) fn build_provider_from_request(
         AppType::OpenCode => build_opencode_settings(request, api_format),
         AppType::ZCode => build_zcode_settings(request, api_format)?,
         AppType::Droid => build_droid_settings(request, api_format)?,
-        AppType::Amp => {
-            return Err(AppError::InvalidInput(
-                "Amp providers are not imported through deep links".into(),
-            ))
-        }
         AppType::OpenClaw => build_additive_app_settings(request, api_format),
         AppType::Hermes => build_hermes_settings(request, api_format),
         AppType::Pi => build_pi_settings(request, api_format)?,

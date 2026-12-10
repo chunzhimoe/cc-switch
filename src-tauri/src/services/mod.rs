@@ -66,7 +66,6 @@ pub use skill::SkillService;
 pub use speedtest::{EndpointLatency, SpeedtestService};
 pub use usage_cache::UsageCache;
 
-pub mod session_usage_amp;
 pub mod session_usage_codebuddy;
 pub mod session_usage_codebuddy_ide;
 pub mod session_usage_copilot;

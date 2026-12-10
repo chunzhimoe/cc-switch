@@ -156,7 +156,6 @@ pub fn import_from_zcode(config: &mut MultiAppConfig) -> Result<usize, AppError>
                         zcode: zcode_enabled,
                         droid: false,
                         windsurf: false,
-                        amp: false,
                     },
                     description: None,
                     homepage: None,

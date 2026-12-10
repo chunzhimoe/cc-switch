@@ -140,4 +140,8 @@ describe("frontend copies of backend constants", () => {
       expect(orderAppIds(saved)).toEqual(ordered);
     },
   );
+
+  it("ignores retired Amp in saved app order while keeping Droid", () => {
+    expect(orderAppIds(["amp", "droid"])).toEqual(orderAppIds(["droid"]));
+  });
 });

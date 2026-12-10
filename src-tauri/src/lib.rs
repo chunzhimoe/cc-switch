@@ -1,7 +1,6 @@
 mod agy_config;
 #[cfg(all(test, unix))]
 mod agy_smoke_tests;
-mod amp_config;
 mod app_config;
 mod app_store;
 mod app_update;

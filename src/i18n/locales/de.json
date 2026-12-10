@@ -1062,7 +1062,6 @@
     "browsePlaceholderDsh": "z. B. /home/<your-username>/.dsh",
     "browsePlaceholderZcode": "z. B. /home/<your-username>/.zcode",
     "browsePlaceholderDroid": "z. B. /home/<your-username>/.factory",
-    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "Verzeichnis auswählen",
     "resetDefault": "Auf Standardverzeichnis zurücksetzen (wirkt nach dem Speichern)",
     "checkForUpdates": "Nach Updates suchen",
@@ -1256,7 +1255,6 @@
   "apps": {
     "claude": "Claude",
     "droid": "Factory Droid",
-    "amp": "Amp",
     "claudeCode": "Claude Code",
     "claudeDesktop": "Claude Desktop",
     "claude-desktop": "Claude Desktop",
@@ -4703,7 +4701,6 @@
     "agyDesktopHelp": "Antigravity Desktop aktualisiert sich selbst und kann hier weder installiert noch deinstalliert werden. Es teilt MCP, Skills und Prompts unter ~/.gemini/config mit der Antigravity CLI und nutzt denselben Antigravity-Eintrag in der Seitenleiste.",
     "zcodeHelp": "ZCode ist eine Desktop-App und kann hier nicht installiert oder aktualisiert werden; sie aktualisiert sich selbst. CC Switch verbindet sich über ihre Konfigurationsdatei (~/.zcode/v2/provider_config.json).",
     "droidHelp": "Droid wird mit dem Installer von Factory installiert und aktualisiert (brew install --cask droid oder curl -fsSL https://app.factory.ai/cli | sh). CC Switch verbindet sich über ~/.factory/settings.json (eigene Modelle) und ~/.factory/mcp.json.",
-    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads.",
     "desktopUnsupported": "Auf diesem System nicht unterstützt",
     "desktopConnected": "Verbunden",
     "desktopNotConnected": "Nicht verbunden",
@@ -5876,7 +5873,16 @@
     "modelHint": "Die an die API gesendete Modellkennung, z. B. claude-sonnet-4-5.",
     "maxOutputTokens": "Max. Ausgabe-Tokens",
     "activationHint": "Beim Speichern wird das Modell zu customModels in ~/.factory/settings.json hinzugefügt. Wähle es in Droids /model-Liste aus, um es zu verwenden.",
-    "jsonObjectRequired": "die Konfiguration muss ein JSON-Objekt sein"
+    "jsonObjectRequired": "die Konfiguration muss ein JSON-Objekt sein",
+    "baseUrlAnthropic": "Verwende die API-Basis vor /v1/messages.",
+    "baseUrlOpenAI": "Verwende die API-Basis, üblicherweise endend auf /v1. Füge /responses oder /chat/completions nicht hinzu.",
+    "magpiePresetHint": "Kopiere die Modell-ID aus deinem Magpie-Katalog. Das lokale Standard-Gateway akzeptiert magpie als API-Schlüssel; verwende bei einem anderen Gateway dessen Adresse und Schlüssel.",
+    "maxContextLimit": "Kontextfenster (Eingabe-Tokens)",
+    "reasoningEffort": "Reasoning-Stufe",
+    "baseModelId": "Integrierte Droid-Modell-ID",
+    "baseModelHint": "Verwende die entsprechende integrierte Droid-Modell-ID, um ihre Reasoning-Stufen zu übernehmen.",
+    "imageInput": "Bildeingabe",
+    "imageInputDisabled": "Deaktiviert"
   },
   "zcode": {
     "addModel": "Modell hinzufügen",

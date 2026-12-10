@@ -3,13 +3,6 @@
   "items": [
     {
       "type": "new",
-      "zh": "新增 Amp 应用，可同步 MCP 并导入会话用量",
-      "zh-TW": "新增 Amp 應用，可同步 MCP 並匯入工作階段用量",
-      "en": "Add the Amp app, with MCP sync and session usage import",
-      "ja": "Amp アプリを追加し、MCP 同期とセッション使用量の取り込みに対応"
-    },
-    {
-      "type": "new",
       "zh": "授权中心可添加 Factory 账号并查看 Droid 额度",
       "zh-TW": "授權中心可新增 Factory 帳號並查看 Droid 額度",
       "en": "Add Factory accounts in Accounts and view Droid quota",

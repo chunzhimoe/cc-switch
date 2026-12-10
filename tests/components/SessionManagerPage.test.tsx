@@ -649,7 +649,6 @@ describe("SessionManagerPage", () => {
         zcode: false,
         droid: false,
         windsurf: false,
-        amp: false,
       },
     });
     renderPage("codex");

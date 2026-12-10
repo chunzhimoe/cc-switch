@@ -110,7 +110,6 @@ impl Database {
             enabled_omp BOOLEAN NOT NULL DEFAULT 0,
             enabled_zcode BOOLEAN NOT NULL DEFAULT 0,
             enabled_droid BOOLEAN NOT NULL DEFAULT 0,
-            enabled_amp BOOLEAN NOT NULL DEFAULT 0,
             enabled_windsurf BOOLEAN NOT NULL DEFAULT 0
         )",
             [],
@@ -150,7 +149,6 @@ impl Database {
             enabled_zcode BOOLEAN NOT NULL DEFAULT 0,
             enabled_hermes BOOLEAN NOT NULL DEFAULT 0,
             enabled_droid BOOLEAN NOT NULL DEFAULT 0,
-            enabled_amp BOOLEAN NOT NULL DEFAULT 0,
             enabled_windsurf BOOLEAN NOT NULL DEFAULT 0,
             installed_at INTEGER NOT NULL DEFAULT 0,
             content_hash TEXT,
@@ -826,12 +824,6 @@ impl Database {
                         conn,
                         table,
                         "enabled_droid",
-                        "BOOLEAN NOT NULL DEFAULT 0",
-                    )?;
-                    Self::add_column_if_missing(
-                        conn,
-                        table,
-                        "enabled_amp",
                         "BOOLEAN NOT NULL DEFAULT 0",
                     )?;
                 }

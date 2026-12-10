@@ -138,12 +138,5 @@
     "localProxy": false,
     "routeMode": false,
     "stack": false
-  },
-  {
-    "id": "amp",
-    "additive": true,
-    "localProxy": false,
-    "routeMode": false,
-    "stack": false
   }
 ]

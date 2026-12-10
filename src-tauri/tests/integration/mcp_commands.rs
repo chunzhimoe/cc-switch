@@ -882,7 +882,6 @@ command = "echo"
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1041,7 +1040,6 @@ fn set_mcp_enabled_for_codex_writes_live_config() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1120,7 +1118,6 @@ fn enabling_codex_mcp_skips_when_codex_dir_missing() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1179,7 +1176,6 @@ fn upsert_mcp_server_disabling_app_removes_from_claude_live_config() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1227,7 +1223,6 @@ fn upsert_mcp_server_disabling_app_removes_from_claude_live_config() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1422,7 +1417,6 @@ fn enabling_gemini_mcp_skips_when_gemini_dir_missing() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1491,7 +1485,6 @@ fn enabling_claude_mcp_skips_when_claude_config_absent() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1560,7 +1553,6 @@ fn explicit_default_claude_dir_keeps_default_split_mcp_path() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1630,7 +1622,6 @@ fn custom_claude_dir_writes_mcp_inside_config_dir() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1723,7 +1714,6 @@ fn custom_claude_dir_sync_does_not_copy_default_profile() {
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1821,7 +1811,6 @@ fn sync_all_enabled_removes_known_disabled_but_preserves_unknown_live_entries() 
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1857,7 +1846,6 @@ fn sync_all_enabled_removes_known_disabled_but_preserves_unknown_live_entries() 
                 codebuddy: false,
                 zcode: false,
                 droid: false,
-                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,
@@ -1916,8 +1904,7 @@ fn resync_targets_default_to_managed_apps_and_reject_unsupported() {
             "codebuddy",
             "zcode",
             "droid",
-            "windsurf",
-            "amp"
+            "windsurf"
         ]
     );
     assert_eq!(McpService::resync_targets(Some(&[])).unwrap(), all);
@@ -1930,6 +1917,7 @@ fn resync_targets_default_to_managed_apps_and_reject_unsupported() {
         McpService::resync_targets(Some(&["pi".to_string()])).unwrap(),
         vec![AppType::Pi]
     );
+    assert!(McpService::resync_targets(Some(&["amp".to_string()])).is_err());
     assert!(McpService::resync_targets(Some(&["openclaw".to_string()])).is_err());
     assert!(McpService::resync_targets(Some(&["not-an-app".to_string()])).is_err());
 }

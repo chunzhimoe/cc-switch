@@ -81,7 +81,7 @@ fn gemini_token_count(value: &Value) -> Option<u32> {
 }
 
 /// Token 使用量统计
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TokenUsage {
     pub input_tokens: u32,
     pub output_tokens: u32,

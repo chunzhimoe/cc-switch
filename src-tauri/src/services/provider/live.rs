@@ -46,7 +46,6 @@ pub(crate) fn provider_exists_in_live_config(
         AppType::ZCode => crate::zcode_config::get_providers()
             .map(|providers| providers.contains_key(provider_id)),
         AppType::Droid => crate::droid_config::provider_key_exists(provider_id),
-        AppType::Amp => Ok(false),
         // 切换式应用的 live 只有当前那一家，没有按标识存的条目。
         AppType::Claude
         | AppType::ClaudeDesktop
@@ -75,9 +74,6 @@ pub(crate) fn remove_provider_from_live(
         AppType::WorkBuddy => crate::workbuddy_config::remove_provider(provider_id),
         AppType::ZCode => crate::zcode_config::remove_provider(provider_id),
         AppType::Droid => crate::droid_config::remove_provider(provider_id),
-        AppType::Amp => Err(AppError::Message(
-            "Amp does not store providers in a live config".to_string(),
-        )),
         AppType::Claude
         | AppType::ClaudeDesktop
         | AppType::Codex
@@ -370,7 +366,6 @@ fn settings_contain_common_config(app_type: &AppType, settings: &Value, snippet:
         | AppType::Codebuddy
         | AppType::ZCode
         | AppType::Droid
-        | AppType::Amp
         | AppType::Windsurf
         | AppType::ClaudeDesktop => false,
     }
@@ -458,7 +453,6 @@ pub(crate) fn remove_common_config_from_settings(
         | AppType::Codebuddy
         | AppType::ZCode
         | AppType::Droid
-        | AppType::Amp
         | AppType::Windsurf => Ok(settings.clone()),
     }
 }
@@ -815,11 +809,6 @@ pub(crate) fn write_live_snapshot(app_type: &AppType, provider: &Provider) -> Re
                     )?;
                 }
             }
-        }
-        AppType::Amp => {
-            return Err(AppError::Message(
-                "Amp does not store providers in a live config".to_string(),
-            ));
         }
         AppType::Droid => crate::droid_config::set_provider(
             &provider.id,
@@ -1228,9 +1217,6 @@ pub fn read_live_settings(app_type: AppType) -> Result<Value, AppError> {
         AppType::Mcode => Ok(json!(crate::mcode_config::get_providers()?)),
         AppType::ZCode => Ok(json!(crate::zcode_config::get_providers()?)),
         AppType::Droid => Ok(json!(crate::droid_config::get_providers()?)),
-        AppType::Amp => Err(AppError::Message(
-            "Amp does not store providers in a live config".to_string(),
-        )),
         AppType::Kimi => Ok(json!(crate::kimi_config::get_providers()?)),
         AppType::Dsh => Ok(json!(crate::dsh_config::get_providers()?)),
         AppType::WorkBuddy => Ok(json!(crate::workbuddy_config::get_providers()?)),
@@ -1401,8 +1387,7 @@ pub fn import_default_config(state: &AppState, app_type: AppType) -> Result<bool
         | AppType::WorkBuddy
         | AppType::Codebuddy
         | AppType::ZCode
-        | AppType::Droid
-        | AppType::Amp => {
+        | AppType::Droid => {
             unreachable!("additive mode apps are handled by early return")
         }
     };

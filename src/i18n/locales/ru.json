@@ -1062,7 +1062,6 @@
     "browsePlaceholderDsh": "например, /home/<your-username>/.dsh",
     "browsePlaceholderZcode": "например, /home/<your-username>/.zcode",
     "browsePlaceholderDroid": "например, /home/<your-username>/.factory",
-    "browsePlaceholderAmp": "e.g., /home/<your-username>/.config/amp",
     "browseDirectory": "Выбрать каталог",
     "resetDefault": "Сбросить к каталогу по умолчанию (вступает в силу после сохранения)",
     "checkForUpdates": "Проверить обновления",
@@ -1256,7 +1255,6 @@
   "apps": {
     "claude": "Claude",
     "droid": "Factory Droid",
-    "amp": "Amp",
     "claudeCode": "Claude Code",
     "claudeDesktop": "Claude Desktop",
     "claude-desktop": "Claude Desktop",
@@ -4701,7 +4699,6 @@
     "agyDesktopHelp": "Настольное приложение Antigravity обновляется само; его нельзя установить или удалить отсюда. Оно разделяет настройки MCP, Skills и промптов в ~/.gemini/config с Antigravity CLI и использует общий пункт Antigravity на боковой панели.",
     "zcodeHelp": "ZCode — настольное приложение, его нельзя установить или обновить здесь; оно обновляется само. CC Switch подключается к нему через файл конфигурации (~/.zcode/v2/provider_config.json).",
     "droidHelp": "Droid устанавливается и обновляется установщиком Factory (brew install --cask droid или curl -fsSL https://app.factory.ai/cli | sh). CC Switch подключается через ~/.factory/settings.json (свои модели) и ~/.factory/mcp.json.",
-    "ampHelp": "Amp stores MCP servers in ~/.config/amp/settings.json. CC Switch syncs them and imports session usage from local Amp threads.",
     "desktopUnsupported": "Не поддерживается в этой системе",
     "desktopConnected": "Подключено",
     "desktopNotConnected": "Не подключено",
@@ -5874,7 +5871,16 @@
     "modelHint": "Идентификатор модели, отправляемый в API, например claude-sonnet-4-5.",
     "maxOutputTokens": "Макс. выходных токенов",
     "activationHint": "При сохранении модель добавляется в customModels файла ~/.factory/settings.json. Выберите её в списке /model в Droid.",
-    "jsonObjectRequired": "конфигурация должна быть JSON-объектом"
+    "jsonObjectRequired": "конфигурация должна быть JSON-объектом",
+    "baseUrlAnthropic": "Укажите базовый адрес API перед /v1/messages.",
+    "baseUrlOpenAI": "Укажите базовый адрес API, обычно заканчивающийся на /v1. Не добавляйте /responses или /chat/completions.",
+    "magpiePresetHint": "Скопируйте идентификатор модели из каталога Magpie. Локальный шлюз по умолчанию принимает magpie как API-ключ; если используется другой шлюз, укажите его адрес и ключ.",
+    "maxContextLimit": "Контекстное окно (входные токены)",
+    "reasoningEffort": "Глубина рассуждения",
+    "baseModelId": "ID встроенной модели Droid",
+    "baseModelHint": "Укажите соответствующий ID встроенной модели Droid, чтобы унаследовать её уровни рассуждения.",
+    "imageInput": "Ввод изображений",
+    "imageInputDisabled": "Отключено"
   },
   "zcode": {
     "addModel": "Добавить модель",
