@@ -6005,6 +6005,23 @@
     "deleteConfirm": {
       "title": "Delete Windsurf account",
       "message": "This removes the account from CC Switch without changing the current Windsurf session."
+    },
+    "byok": {
+      "title": "Devin Fusion BYOK",
+      "description": "Speichert eine private lokale Momentaufnahme der nativen Devin-Fusion-BYOK-JSON. Sie enthält API-Schlüssel, bleibt auf diesem Gerät und wird nie in die Cloud synchronisiert. „Öffnen“ bearbeitet die Original-JSON im Systemeditor.",
+      "saved": "Devin-Fusion-BYOK-Konfiguration gespeichert",
+      "open": "JSON öffnen",
+      "sync": "Momentaufnahme synchronisieren",
+      "enable": "BYOK aktivieren",
+      "disable": "BYOK deaktivieren",
+      "restore": "Momentaufnahme wiederherstellen",
+      "noLocal": "Keine lokale Devin-Fusion-BYOK-Konfiguration gefunden. Öffnen Sie Devin/Windsurf einmal, nachdem die Erweiterung installiert oder aktiviert wurde.",
+      "invalid": "Die lokale Konfiguration ist ungültig oder enthält kein providers-Array. Öffnen Sie sie im Systemeditor, um sie zu reparieren.",
+      "enabled": "Aktiviert",
+      "disabled": "Deaktiviert",
+      "providerCount": "Anbieter: {{count}}",
+      "restoreTitle": "Devin-Fusion-BYOK-Momentaufnahme wiederherstellen?",
+      "restoreMessage": "Die aktuelle Konfiguration wird mit der lokalen Momentaufnahme überschrieben. Der vorherige Inhalt bleibt lokal als devin_fusion_byok_before_restore.json erhalten."
     }
   }
 }

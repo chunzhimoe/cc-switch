@@ -9,7 +9,7 @@ use crate::windsurf::account::{
     self, new_account_from_auth1_refresh, new_account_from_devin_code, new_token_account,
     WindsurfAccount, WindsurfAccountSummary,
 };
-use crate::windsurf::{devin_oauth, local_import, paths, process};
+use crate::windsurf::{byok, devin_oauth, local_import, paths, process};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -266,6 +266,39 @@ pub fn get_windsurf_status(state: State<'_, AppState>) -> Result<WindsurfStatus,
         mcp_config_path,
         rules_path: rules_path.to_string_lossy().to_string(),
     })
+}
+
+#[tauri::command]
+pub fn get_windsurf_byok_status() -> Result<byok::ByokStatus, String> {
+    byok::status().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn sync_windsurf_byok(expected_path: String) -> Result<(), String> {
+    byok::snapshot(&expected_path).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn restore_windsurf_byok(expected_path: String) -> Result<(), String> {
+    byok::restore(&expected_path).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn set_windsurf_byok_enabled(expected_path: String, enabled: bool) -> Result<(), String> {
+    byok::set_enabled(&expected_path, enabled).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn open_windsurf_byok_config(app: AppHandle, expected_path: String) -> Result<(), String> {
+    let path = byok::config_path_checked(&expected_path).map_err(|error| error.to_string())?;
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => crate::host_open::open_path(&app, &path),
+        Ok(_) => Err(format!("Not a regular file: {}", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(byok::missing_config(&path).to_string())
+        }
+        Err(error) => Err(crate::error::AppError::io(&path, error).to_string()),
+    }
 }
 
 fn save_provider_pointer(

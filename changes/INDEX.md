@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-10 Windsurf Devin Fusion BYOK 快照](./2026-12-10_WindsurfDevinFusionBYOK快照.md) — 本机私有快照、确认恢复、启用开关和系统编辑器打开原生 JSON，不经 IPC 暴露密钥。
 - [2026-12-10 Droid 供应商预设与高级配置](./2026-12-10_Droid供应商预设与高级配置.md) — 新增 Magpie 与常用 BYOK 预设，可视化编辑上下文、推理与图片输入，保留原生 JSON；移除 Amp 集成及 VS Code 启动入口，保留历史数据。
 - [2026-12-10 v4.0.54 发布](./2026-12-10_v4.0.54发布.md) — 版本号升到 4.0.54 并新增应用内更新摘要，发布 Amp 应用、Factory 账号与 Droid 会话用量。
 - [2026-12-10 Factory 账号与 Droid 用量](./2026-12-10_Factory账号与Droid用量.md) — 授权中心新增 Factory 账号（设备码登录与 API Key）并查询 Droid 官方额度；Droid 会话用量导入用量面板。

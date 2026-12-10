@@ -6005,6 +6005,23 @@
     "deleteConfirm": {
       "title": "Delete Windsurf account",
       "message": "This removes the account from CC Switch without changing the current Windsurf session."
+    },
+    "byok": {
+      "title": "Devin Fusion BYOK",
+      "description": "Devin Fusion BYOK 네이티브 JSON을 이 기기에만 저장되는 비공개 로컬 스냅샷으로 저장합니다. 스냅샷에는 API 키가 포함되며 클라우드에 동기화되지 않습니다. 열기를 사용하면 시스템 편집기에서 원본 JSON을 편집합니다.",
+      "saved": "Devin Fusion BYOK 구성을 저장했습니다",
+      "open": "JSON 열기",
+      "sync": "스냅샷 동기화",
+      "enable": "BYOK 사용",
+      "disable": "BYOK 사용 안 함",
+      "restore": "스냅샷 복원",
+      "noLocal": "로컬 Devin Fusion BYOK 구성을 찾을 수 없습니다. 확장을 설치하거나 활성화한 후 Devin/Windsurf를 한 번 열어 주세요.",
+      "invalid": "로컬 구성이 올바르지 않거나 providers 배열이 없습니다. 시스템 편집기에서 열어 수정하세요.",
+      "enabled": "사용됨",
+      "disabled": "사용 안 함",
+      "providerCount": "공급자: {{count}}",
+      "restoreTitle": "Devin Fusion BYOK 스냅샷을 복원할까요?",
+      "restoreMessage": "현재 구성을 로컬 스냅샷으로 덮어씁니다. 이전 내용은 devin_fusion_byok_before_restore.json 파일로 로컬에 보관됩니다."
     }
   }
 }

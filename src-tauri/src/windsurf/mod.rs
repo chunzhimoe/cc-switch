@@ -1,5 +1,6 @@
 pub mod account;
 pub mod auth_write;
+pub(crate) mod byok;
 pub mod devin_oauth;
 pub mod inject;
 pub mod local_import;

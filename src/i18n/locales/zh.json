@@ -3805,6 +3805,23 @@
     "deleteConfirm": {
       "title": "删除 Windsurf 账号",
       "message": "将从 cc-switch 删除此账号，不会修改当前 Windsurf 登录态。"
+    },
+    "byok": {
+      "title": "Devin Fusion BYOK",
+      "description": "将 Devin Fusion BYOK 原生 JSON 保存为本机私有快照。快照包含 API Key，只保留在本机，绝不同步到云端。打开配置会在系统编辑器中编辑原始 JSON。",
+      "saved": "Devin Fusion BYOK 配置已保存",
+      "open": "打开 JSON",
+      "sync": "同步快照",
+      "enable": "启用 BYOK",
+      "disable": "禁用 BYOK",
+      "restore": "恢复快照",
+      "noLocal": "未找到本机 Devin Fusion BYOK 配置。安装或启用扩展后，请先打开一次 Devin/Windsurf。",
+      "invalid": "本机配置无效或缺少 providers 数组。请在系统编辑器中打开并修复。",
+      "enabled": "已启用",
+      "disabled": "已禁用",
+      "providerCount": "供应商：{{count}}",
+      "restoreTitle": "恢复 Devin Fusion BYOK 快照？",
+      "restoreMessage": "这会使用本机快照覆盖当前配置。原有内容会保留在本机 devin_fusion_byok_before_restore.json 中。"
     }
   },
   "env": {

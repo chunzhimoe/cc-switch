@@ -6005,6 +6005,23 @@
     "deleteConfirm": {
       "title": "Delete Windsurf account",
       "message": "This removes the account from CC Switch without changing the current Windsurf session."
+    },
+    "byok": {
+      "title": "Devin Fusion BYOK",
+      "description": "Devin Fusion BYOK yerel JSON yapılandırmasını bu cihazda kalan özel bir yerel anlık görüntü olarak kaydeder. Anlık görüntü API anahtarları içerir ve asla buluta eşitlenmez. Açma işlemi özgün JSON’u sistem düzenleyicisinde düzenler.",
+      "saved": "Devin Fusion BYOK yapılandırması kaydedildi",
+      "open": "JSON aç",
+      "sync": "Anlık görüntüyü eşitle",
+      "enable": "BYOK etkinleştir",
+      "disable": "BYOK devre dışı bırak",
+      "restore": "Anlık görüntüyü geri yükle",
+      "noLocal": "Yerel Devin Fusion BYOK yapılandırması bulunamadı. Uzantıyı yükledikten veya etkinleştirdikten sonra Devin/Windsurf uygulamasını bir kez açın.",
+      "invalid": "Yerel yapılandırma geçersiz veya providers dizisi içermiyor. Onarmak için sistem düzenleyicisinde açın.",
+      "enabled": "Etkin",
+      "disabled": "Devre dışı",
+      "providerCount": "Sağlayıcılar: {{count}}",
+      "restoreTitle": "Devin Fusion BYOK anlık görüntüsü geri yüklensin mi?",
+      "restoreMessage": "Geçerli yapılandırma yerel anlık görüntüyle üzerine yazılır. Önceki içerik devin_fusion_byok_before_restore.json olarak yerelde saklanır."
     }
   }
 }

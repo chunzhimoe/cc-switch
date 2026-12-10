@@ -29,6 +29,14 @@ export interface WindsurfStatus {
   rulesPath: string;
 }
 
+interface WindsurfByokStatus {
+  path: string;
+  localExists: boolean;
+  enabled: boolean | null;
+  providerCount: number | null;
+  hasSnapshot: boolean;
+}
+
 export function createDevinAuthorizationUrl(): string {
   const url = new URL("https://app.devin.ai/auth/windsurf/show-auth-code");
   url.search = new URLSearchParams({
@@ -105,4 +113,18 @@ export const windsurfApi = {
   async getStatus(): Promise<WindsurfStatus> {
     return await invoke("get_windsurf_status");
   },
+
+  getByokStatus: () => invoke<WindsurfByokStatus>("get_windsurf_byok_status"),
+
+  syncByok: (expectedPath: string) =>
+    invoke<void>("sync_windsurf_byok", { expectedPath }),
+
+  restoreByok: (expectedPath: string) =>
+    invoke<void>("restore_windsurf_byok", { expectedPath }),
+
+  setByokEnabled: (expectedPath: string, enabled: boolean) =>
+    invoke<void>("set_windsurf_byok_enabled", { expectedPath, enabled }),
+
+  openByokConfig: (expectedPath: string) =>
+    invoke<void>("open_windsurf_byok_config", { expectedPath }),
 };

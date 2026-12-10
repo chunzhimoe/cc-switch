@@ -1,12 +1,23 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
+import { createTestQueryClient } from "../utils/testQueryClient";
 
-const { switchAccount, settings, idleAction } = vi.hoisted(() => ({
-  switchAccount: vi.fn(),
-  settings: { windsurfAppPath: "/Applications/Windsurf.app" },
-  idleAction: { isPending: false, mutateAsync: vi.fn() },
-}));
+const { switchAccount, settings, idleAction, getByokStatus, restoreByok } =
+  vi.hoisted(() => ({
+    switchAccount: vi.fn(),
+    settings: { windsurfAppPath: "/Applications/Windsurf.app" },
+    idleAction: { isPending: false, mutateAsync: vi.fn() },
+    getByokStatus: vi.fn().mockResolvedValue({
+      path: "/fixture/config.json",
+      localExists: true,
+      enabled: true,
+      providerCount: 1,
+      hasSnapshot: true,
+    }),
+    restoreByok: vi.fn().mockResolvedValue(undefined),
+  }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -24,6 +35,7 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@/hooks/useWindsurf", () => ({
+  windsurfKeys: { all: ["windsurf"] },
   useWindsurfAccounts: () => ({
     data: [
       {
@@ -64,20 +76,49 @@ vi.mock("@/lib/api", () => ({
   settingsApi: { openExternal: vi.fn() },
 }));
 
+vi.mock("@/lib/api/windsurf", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/windsurf")>();
+  return {
+    ...actual,
+    windsurfApi: {
+      ...actual.windsurfApi,
+      getByokStatus,
+      restoreByok,
+    },
+  };
+});
+
 vi.mock("@/components/ConfirmDialog", () => ({
   ConfirmDialog: ({
     isOpen,
+    confirmText,
     onConfirm,
   }: {
     isOpen: boolean;
+    confirmText?: string;
     onConfirm: () => void;
-  }) => (isOpen ? <button onClick={onConfirm}>Confirm switch</button> : null),
+  }) =>
+    isOpen ? (
+      <button onClick={onConfirm}>
+        {confirmText === "windsurf.byok.restore"
+          ? "Confirm restore"
+          : "Confirm switch"}
+      </button>
+    ) : null,
 }));
 
 import WindsurfAccountsPanel from "@/components/windsurf/WindsurfAccountsPanel";
 
+function renderPanel() {
+  return render(
+    <QueryClientProvider client={createTestQueryClient()}>
+      <WindsurfAccountsPanel />
+    </QueryClientProvider>,
+  );
+}
+
 function confirmSwitch() {
-  render(<WindsurfAccountsPanel />);
+  renderPanel();
   fireEvent.click(screen.getByRole("button", { name: "切换并重启" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm switch" }));
 }
@@ -157,6 +198,24 @@ describe("WindsurfAccountsPanel switch feedback", () => {
   });
 });
 
+describe("WindsurfAccountsPanel BYOK restore", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("restores only after explicit confirmation and binds it to the shown BYOK path", async () => {
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "windsurf.byok.restore" }),
+    );
+    expect(restoreByok).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm restore" }));
+    await waitFor(() =>
+      expect(restoreByok).toHaveBeenCalledWith("/fixture/config.json"),
+    );
+  });
+});
+
 describe("WindsurfAccountsPanel Devin authorization code", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -165,7 +224,7 @@ describe("WindsurfAccountsPanel Devin authorization code", () => {
 
   it("submits the pasted code through the Devin code action", async () => {
     idleAction.mutateAsync.mockResolvedValue({ label: "Devin User" });
-    render(<WindsurfAccountsPanel />);
+    renderPanel();
 
     fireEvent.click(screen.getByRole("button", { name: "Devin 授权码" }));
     fireEvent.change(screen.getByPlaceholderText("粘贴 Devin 授权码"), {

@@ -3805,6 +3805,23 @@
     "deleteConfirm": {
       "title": "Windsurf アカウントを削除",
       "message": "CC Switch からアカウントを削除します。現在の Windsurf セッションは変更されません。"
+    },
+    "byok": {
+      "title": "Devin Fusion BYOK",
+      "description": "Devin Fusion BYOK のネイティブ JSON をこのデバイスだけの非公開スナップショットとして保存します。スナップショットには API キーが含まれ、クラウドへ同期されることはありません。開く操作ではシステムエディターで元の JSON を編集します。",
+      "saved": "Devin Fusion BYOK 設定を保存しました",
+      "open": "JSON を開く",
+      "sync": "スナップショットを同期",
+      "enable": "BYOK を有効化",
+      "disable": "BYOK を無効化",
+      "restore": "スナップショットを復元",
+      "noLocal": "ローカルの Devin Fusion BYOK 設定が見つかりません。拡張機能をインストールまたは有効化した後、Devin/Windsurf を一度開いてください。",
+      "invalid": "ローカル設定が無効か、providers 配列がありません。システムエディターで開いて修復してください。",
+      "enabled": "有効",
+      "disabled": "無効",
+      "providerCount": "プロバイダー: {{count}}",
+      "restoreTitle": "Devin Fusion BYOK スナップショットを復元しますか？",
+      "restoreMessage": "現在の設定をローカルスナップショットで上書きします。以前の内容は devin_fusion_byok_before_restore.json としてローカルに保持されます。"
     }
   },
   "env": {

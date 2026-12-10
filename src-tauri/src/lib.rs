@@ -1994,6 +1994,11 @@ pub fn run() {
             // Windsurf account and local profile management
             commands::list_windsurf_accounts,
             commands::import_windsurf_from_local,
+            commands::get_windsurf_byok_status,
+            commands::sync_windsurf_byok,
+            commands::restore_windsurf_byok,
+            commands::set_windsurf_byok_enabled,
+            commands::open_windsurf_byok_config,
             commands::add_windsurf_account_with_token,
             commands::add_windsurf_account_with_password,
             commands::add_windsurf_account_with_devin_code,

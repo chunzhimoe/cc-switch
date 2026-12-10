@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -13,6 +14,7 @@ import {
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ProviderIcon } from "@/components/ProviderIcon";
+import { WindsurfByokSection } from "@/components/windsurf/WindsurfByokSection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +30,7 @@ import {
   useWindsurfAccounts,
   useWindsurfActions,
   useWindsurfStatus,
+  windsurfKeys,
 } from "@/hooks/useWindsurf";
 import { useSettings } from "@/hooks/useSettings";
 import { settingsApi } from "@/lib/api";
@@ -36,6 +39,7 @@ import { createDevinAuthorizationUrl, windsurfApi } from "@/lib/api/windsurf";
 
 export default function WindsurfAccountsPanel() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const { data: accounts = [], isLoading } = useWindsurfAccounts();
   const { data: status } = useWindsurfStatus();
   const actions = useWindsurfActions();
@@ -88,6 +92,7 @@ export default function WindsurfAccountsPanel() {
         await windsurfApi.setAppPath(normalized || null);
       } else if (field === "windsurfUserDataDir") {
         await windsurfApi.setUserDataDir(normalized || null);
+        void queryClient.invalidateQueries({ queryKey: windsurfKeys.all });
       } else {
         await saveSettings(updates, { silent: true });
       }
@@ -403,6 +408,8 @@ export default function WindsurfAccountsPanel() {
           </label>
         </div>
       </section>
+
+      <WindsurfByokSection />
 
       <section className="space-y-2">
         {isLoading ? (

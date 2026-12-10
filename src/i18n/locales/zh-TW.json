@@ -3805,6 +3805,23 @@
     "deleteConfirm": {
       "title": "刪除 Windsurf 帳號",
       "message": "將從 CC Switch 刪除此帳號，不會修改目前的 Windsurf 登入狀態。"
+    },
+    "byok": {
+      "title": "Devin Fusion BYOK",
+      "description": "將 Devin Fusion BYOK 原生 JSON 儲存為本機私有快照。快照包含 API Key，只保留在本機，絕不同步到雲端。開啟設定會在系統編輯器中編輯原始 JSON。",
+      "saved": "Devin Fusion BYOK 設定已儲存",
+      "open": "開啟 JSON",
+      "sync": "同步快照",
+      "enable": "啟用 BYOK",
+      "disable": "停用 BYOK",
+      "restore": "還原快照",
+      "noLocal": "找不到本機 Devin Fusion BYOK 設定。安裝或啟用擴充功能後，請先開啟一次 Devin/Windsurf。",
+      "invalid": "本機設定無效或缺少 providers 陣列。請在系統編輯器中開啟並修復。",
+      "enabled": "已啟用",
+      "disabled": "已停用",
+      "providerCount": "供應商：{{count}}",
+      "restoreTitle": "還原 Devin Fusion BYOK 快照？",
+      "restoreMessage": "這會使用本機快照覆寫目前設定。原有內容會保留在本機 devin_fusion_byok_before_restore.json 中。"
     }
   },
   "env": {
