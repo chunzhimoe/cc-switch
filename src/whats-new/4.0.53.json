@@ -1,0 +1,19 @@
+{
+  "version": "4.0.53",
+  "items": [
+    {
+      "type": "fix",
+      "zh": "修复新版 Devin 切换 Windsurf 账号后仍登录旧账号的问题",
+      "zh-TW": "修復新版 Devin 切換 Windsurf 帳號後仍登入舊帳號的問題",
+      "en": "Fix new Devin builds staying signed in to the old account after a Windsurf switch",
+      "ja": "新しい Devin で Windsurf アカウント切替後も旧アカウントのままになる問題を修正"
+    },
+    {
+      "type": "new",
+      "zh": "新增 Factory Droid 应用支持",
+      "zh-TW": "新增 Factory Droid 應用支援",
+      "en": "Add support for the Factory Droid app",
+      "ja": "Factory Droid アプリに対応"
+    }
+  ]
+}
