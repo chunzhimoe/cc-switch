@@ -24,7 +24,8 @@ export interface DeepLinkImportRequest {
     | "dsh"
     | "omp"
     | "workbuddy"
-    | "zcode";
+    | "zcode"
+    | "droid";
   name?: string;
   enabled?: boolean;
 

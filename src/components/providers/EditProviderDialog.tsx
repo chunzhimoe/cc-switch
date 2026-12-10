@@ -220,7 +220,8 @@ export function EditProviderDialog({
         appId === "copilot" ||
         appId === "workbuddy" ||
         appId === "codebuddy" ||
-        appId === "zcode"
+        appId === "zcode" ||
+        appId === "droid"
       ) {
         if (!cancelled) {
           setLiveSettings(null);

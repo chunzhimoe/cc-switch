@@ -23,6 +23,7 @@ export const APP_DISPLAY_NAME: Record<AppId, string> = {
   workbuddy: "WorkBuddy",
   codebuddy: "CodeBuddy",
   zcode: "ZCode",
+  droid: "Factory Droid",
   windsurf: "Windsurf",
 };
 
@@ -45,6 +46,7 @@ const APP_ICON_NAME: Record<AppId, string> = {
   workbuddy: "workbuddy",
   codebuddy: "codebuddy",
   zcode: "zcode",
+  droid: "droid",
   windsurf: "windsurf",
 };
 

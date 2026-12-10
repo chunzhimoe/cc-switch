@@ -126,6 +126,13 @@
     "stack": false
   },
   {
+    "id": "droid",
+    "additive": true,
+    "localProxy": false,
+    "routeMode": false,
+    "stack": false
+  },
+  {
     "id": "windsurf",
     "additive": true,
     "localProxy": false,

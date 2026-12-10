@@ -140,6 +140,7 @@
     "workbuddy": null,
     "codebuddy": null,
     "zcode": null,
+    "droid": null,
     "windsurf": null
   },
   "userAgentValid": {
@@ -356,6 +357,7 @@
         "workbuddy",
         "codebuddy",
         "zcode",
+        "droid",
         "windsurf"
       ]
     },
@@ -377,6 +379,7 @@
         "workbuddy",
         "codebuddy",
         "zcode",
+        "droid",
         "windsurf",
         "grokbuild",
         "opencode",
@@ -398,6 +401,7 @@
         "claude-desktop",
         "codex",
         "zcode",
+        "droid",
         "windsurf",
         "gemini",
         "grokbuild",
@@ -431,6 +435,7 @@
         "workbuddy",
         "codebuddy",
         "zcode",
+        "droid",
         "windsurf",
         "claude-desktop",
         "codex",

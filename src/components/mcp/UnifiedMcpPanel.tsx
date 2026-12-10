@@ -115,6 +115,7 @@ const IMPORT_SOURCE_FILES: Record<
   mcode: { file: "~/.minimax/mcp.json" },
   omp: { file: "~/.omp/agent/mcp.json" },
   zcode: { file: "~/.zcode/cli/config.json" },
+  droid: { file: "~/.factory/mcp.json" },
   windsurf: { file: "~/.codeium/windsurf/mcp_config.json" },
 };
 

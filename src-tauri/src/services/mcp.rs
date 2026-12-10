@@ -443,6 +443,7 @@ impl McpService {
             AppType::WorkBuddy => mcp::workbuddy::sync(&server.id, Some(&server.server))?,
             AppType::Codebuddy => mcp::codebuddy::sync(&server.id, Some(&server.server))?,
             AppType::ZCode => mcp::sync_single_server_to_zcode(&server.id, &server.server)?,
+            AppType::Droid => mcp::sync_single_server_to_droid(&server.id, &server.server)?,
             AppType::Windsurf => {
                 mcp::sync_single_server_to_windsurf(&server.id, &server.server)?;
             }
@@ -496,6 +497,7 @@ impl McpService {
             AppType::WorkBuddy => mcp::workbuddy::sync(id, None)?,
             AppType::Codebuddy => mcp::codebuddy::sync(id, None)?,
             AppType::ZCode => mcp::remove_server_from_zcode(id)?,
+            AppType::Droid => mcp::remove_server_from_droid(id)?,
             AppType::Windsurf => mcp::remove_server_from_windsurf(id)?,
         }
         Ok(())
@@ -658,6 +660,7 @@ impl McpService {
             AppType::OpenCode => mcp::import_from_opencode,
             AppType::Hermes => mcp::import_from_hermes,
             AppType::ZCode => mcp::import_from_zcode,
+            AppType::Droid => mcp::import_from_droid,
             AppType::Mcode => return mcp::mcode::import(state),
             AppType::Kimi => return mcp::kimi::import(state),
             AppType::Dsh => return mcp::dsh::import(state),
@@ -760,6 +763,7 @@ impl McpService {
             AppType::Omp,
             AppType::Copilot,
             AppType::ZCode,
+            AppType::Droid,
             AppType::Windsurf,
         ] {
             match Self::import_from_app(state, &app) {

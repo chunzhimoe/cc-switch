@@ -40,6 +40,7 @@ export interface SkillApps {
   workbuddy?: boolean;
   codebuddy?: boolean;
   zcode?: boolean;
+  droid?: boolean;
   windsurf?: boolean;
 }
 

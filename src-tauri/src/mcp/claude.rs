@@ -72,6 +72,7 @@ pub fn import_from_claude(config: &mut MultiAppConfig) -> Result<usize, AppError
                         pi: false,
                         omp: false,
                         zcode: false,
+                        droid: false,
                         windsurf: false,
                     },
                     description: None,

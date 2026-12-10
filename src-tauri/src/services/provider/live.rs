@@ -45,6 +45,7 @@ pub(crate) fn provider_exists_in_live_config(
             .map(|providers| providers.contains_key(provider_id)),
         AppType::ZCode => crate::zcode_config::get_providers()
             .map(|providers| providers.contains_key(provider_id)),
+        AppType::Droid => crate::droid_config::provider_key_exists(provider_id),
         // 切换式应用的 live 只有当前那一家，没有按标识存的条目。
         AppType::Claude
         | AppType::ClaudeDesktop
@@ -72,6 +73,7 @@ pub(crate) fn remove_provider_from_live(
         AppType::Codebuddy => crate::codebuddy_config::remove_provider(provider_id),
         AppType::WorkBuddy => crate::workbuddy_config::remove_provider(provider_id),
         AppType::ZCode => crate::zcode_config::remove_provider(provider_id),
+        AppType::Droid => crate::droid_config::remove_provider(provider_id),
         AppType::Claude
         | AppType::ClaudeDesktop
         | AppType::Codex
@@ -363,6 +365,7 @@ fn settings_contain_common_config(app_type: &AppType, settings: &Value, snippet:
         | AppType::WorkBuddy
         | AppType::Codebuddy
         | AppType::ZCode
+        | AppType::Droid
         | AppType::Windsurf
         | AppType::ClaudeDesktop => false,
     }
@@ -449,6 +452,7 @@ pub(crate) fn remove_common_config_from_settings(
         | AppType::WorkBuddy
         | AppType::Codebuddy
         | AppType::ZCode
+        | AppType::Droid
         | AppType::Windsurf => Ok(settings.clone()),
     }
 }
@@ -806,6 +810,11 @@ pub(crate) fn write_live_snapshot(app_type: &AppType, provider: &Provider) -> Re
                 }
             }
         }
+        AppType::Droid => crate::droid_config::set_provider(
+            &provider.id,
+            &provider.name,
+            &provider.settings_config,
+        )?,
         AppType::WorkBuddy => {
             // 官方登录卡只绑定账号，没有模型条目：任何写 live 的路径（全量同步等）都跳过它
             if crate::workbuddy_config::is_official_provider(provider) {
@@ -1207,6 +1216,7 @@ pub fn read_live_settings(app_type: AppType) -> Result<Value, AppError> {
         }
         AppType::Mcode => Ok(json!(crate::mcode_config::get_providers()?)),
         AppType::ZCode => Ok(json!(crate::zcode_config::get_providers()?)),
+        AppType::Droid => Ok(json!(crate::droid_config::get_providers()?)),
         AppType::Kimi => Ok(json!(crate::kimi_config::get_providers()?)),
         AppType::Dsh => Ok(json!(crate::dsh_config::get_providers()?)),
         AppType::WorkBuddy => Ok(json!(crate::workbuddy_config::get_providers()?)),
@@ -1376,7 +1386,8 @@ pub fn import_default_config(state: &AppState, app_type: AppType) -> Result<bool
         | AppType::Omp
         | AppType::WorkBuddy
         | AppType::Codebuddy
-        | AppType::ZCode => {
+        | AppType::ZCode
+        | AppType::Droid => {
             unreachable!("additive mode apps are handled by early return")
         }
     };
@@ -1665,6 +1676,53 @@ pub fn import_zcode_providers_from_live(state: &AppState) -> Result<usize, AppEr
     }
 
     Ok(imported + updated)
+}
+
+/// 从 Droid 的 `~/.factory/settings.json` 的 `customModels` 导入供应商到数据库。
+///
+/// 一个条目就是一份完整配置，live 有的以 live 为准；名称取 `displayName`，没有时用模型 ID。
+pub fn import_droid_providers_from_live(state: &AppState) -> Result<usize, AppError> {
+    let providers = crate::droid_config::get_providers()?;
+    if providers.is_empty() {
+        return Ok(0);
+    }
+    let app = AppType::Droid;
+    let mut changed = 0;
+    for (id, settings_config) in providers {
+        let name = settings_config
+            .get("displayName")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map_or_else(|| id.clone(), str::to_owned);
+        let provider = match state.db.get_provider_by_id(&id, &app)? {
+            Some(existing)
+                if existing.settings_config == settings_config && existing.name == name =>
+            {
+                continue;
+            }
+            Some(mut existing) => {
+                existing.name = name;
+                existing.settings_config = settings_config;
+                existing
+            }
+            None => {
+                let mut provider = Provider::with_id(id.clone(), name, settings_config, None);
+                provider.meta = Some(crate::provider::ProviderMeta {
+                    live_config_managed: Some(true),
+                    ..Default::default()
+                });
+                provider
+            }
+        };
+        if let Err(e) = state.db.save_provider(&app, &provider) {
+            log::warn!("Failed to import Droid provider '{id}': {e}");
+            continue;
+        }
+        changed += 1;
+        log::info!("Imported Droid provider '{id}' from live config");
+    }
+    Ok(changed)
 }
 
 /// 把 live 里的字段合并进已有配置：live 有的一律以 live 为准，

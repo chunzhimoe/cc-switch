@@ -801,6 +801,7 @@ command = "say"
                 copilot: false,
                 codebuddy: false,
                 zcode: false,
+                droid: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,

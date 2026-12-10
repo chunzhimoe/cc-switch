@@ -18,4 +18,5 @@ export type AppId =
   | "workbuddy"
   | "codebuddy"
   | "zcode"
+  | "droid"
   | "windsurf";

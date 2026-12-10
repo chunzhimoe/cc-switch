@@ -279,6 +279,20 @@ export const providersApi = {
     return await invoke("get_zcode_live_provider_ids");
   },
 
+  /**
+   * 从 Droid 的 ~/.factory/settings.json（customModels）导入供应商到数据库
+   */
+  async importDroidFromLive(): Promise<number> {
+    return await invoke("import_droid_providers_from_live");
+  },
+
+  /**
+   * 获取 Droid settings.json 中自定义模型对应的供应商 ID 列表
+   */
+  async getDroidLiveProviderIds(): Promise<string[]> {
+    return await invoke("get_droid_live_provider_ids");
+  },
+
   /** OpenCode 顶层 model（`<provider>/<model>`），没写时为 null */
   async getOpenCodeDefaultModel(): Promise<string | null> {
     return await invoke("get_opencode_default_model");

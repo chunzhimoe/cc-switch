@@ -13,10 +13,12 @@
 //! - `omp` - Omp MCP 同步和导入
 //! - `zcode` - ZCode MCP 同步和导入（标准 stdio 格式，直接透传）
 //! - `windsurf` - Windsurf/Devin MCP 同步和导入
+//! - `droid` - Factory Droid MCP 同步和导入（标准格式，启用状态是 `disabled`）
 
 pub mod agy;
 mod claude;
 mod codex;
+mod droid;
 pub(crate) mod dsh;
 mod gemini;
 mod grokbuild;
@@ -30,6 +32,7 @@ mod windsurf;
 // 重新导出公共 API
 pub use claude::{import_from_claude, remove_server_from_claude, sync_single_server_to_claude};
 pub use codex::{import_from_codex, remove_server_from_codex, sync_single_server_to_codex};
+pub use droid::{import_from_droid, remove_server_from_droid, sync_single_server_to_droid};
 pub use gemini::{import_from_gemini, remove_server_from_gemini, sync_single_server_to_gemini};
 pub use grokbuild::{
     import_from_grokbuild, remove_server_from_grokbuild, sync_single_server_to_grokbuild,

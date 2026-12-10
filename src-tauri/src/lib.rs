@@ -19,6 +19,7 @@ mod copilot_config;
 mod copilot_vscode;
 mod database;
 mod deeplink;
+mod droid_config;
 mod dsh_config;
 mod error;
 #[cfg(test)]
@@ -1057,6 +1058,13 @@ pub fn run() {
                 Ok(_) => log::debug!("○ No ZCode provider changes from live config"),
                 Err(e) => log::warn!("✗ Failed to import ZCode providers: {e}"),
             }
+            match crate::services::provider::import_droid_providers_from_live(&app_state) {
+                Ok(count) if count > 0 => {
+                    log::info!("✓ Synced {count} Droid provider(s) from live config");
+                }
+                Ok(_) => log::debug!("○ No Droid provider changes from live config"),
+                Err(e) => log::warn!("✗ Failed to import Droid providers: {e}"),
+            }
 
             // 2. OMO 配置导入（当数据库中无 OMO provider 时，从本地文件导入）
             {
@@ -1944,6 +1952,9 @@ pub fn run() {
             // ZCode specific
             commands::import_zcode_providers_from_live,
             commands::get_zcode_live_provider_ids,
+            // Factory Droid specific
+            commands::import_droid_providers_from_live,
+            commands::get_droid_live_provider_ids,
             // OpenCode specific
             commands::import_opencode_providers_from_live,
             commands::get_opencode_live_provider_ids,

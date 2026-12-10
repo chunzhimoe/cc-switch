@@ -318,6 +318,11 @@ impl Provider {
                     str_at(options.and_then(|o| o.get("apiKey"))),
                 )
             }
+            // Droid custom models keep credentials at the top level (camelCase).
+            AppType::Droid => (
+                str_at(settings.get("baseUrl")),
+                str_at(settings.get("apiKey")),
+            ),
             // ZCode nests credentials under `options` (baseURL/apiKey), same as OpenCode.
             AppType::ZCode => {
                 let options = settings.get("options");

@@ -1061,6 +1061,7 @@
     "browsePlaceholderOmp": "например, /home/<your-username>/.omp/agent",
     "browsePlaceholderDsh": "например, /home/<your-username>/.dsh",
     "browsePlaceholderZcode": "например, /home/<your-username>/.zcode",
+    "browsePlaceholderDroid": "например, /home/<your-username>/.factory",
     "browseDirectory": "Выбрать каталог",
     "resetDefault": "Сбросить к каталогу по умолчанию (вступает в силу после сохранения)",
     "checkForUpdates": "Проверить обновления",
@@ -1253,6 +1254,7 @@
   },
   "apps": {
     "claude": "Claude",
+    "droid": "Factory Droid",
     "claudeCode": "Claude Code",
     "claudeDesktop": "Claude Desktop",
     "claude-desktop": "Claude Desktop",
@@ -4690,6 +4692,7 @@
     "workbuddyHelp": "WorkBuddy — настольное приложение: его нельзя установить или обновить отсюда, оно обновляется само. CC Switch подключается к нему через файл конфигурации (~/.workbuddy/models.json).",
     "agyDesktopHelp": "Настольное приложение Antigravity обновляется само; его нельзя установить или удалить отсюда. Оно разделяет настройки MCP, Skills и промптов в ~/.gemini/config с Antigravity CLI и использует общий пункт Antigravity на боковой панели.",
     "zcodeHelp": "ZCode — настольное приложение, его нельзя установить или обновить здесь; оно обновляется само. CC Switch подключается к нему через файл конфигурации (~/.zcode/v2/provider_config.json).",
+    "droidHelp": "Droid устанавливается и обновляется установщиком Factory (brew install --cask droid или curl -fsSL https://app.factory.ai/cli | sh). CC Switch подключается через ~/.factory/settings.json (свои модели) и ~/.factory/mcp.json.",
     "desktopUnsupported": "Не поддерживается в этой системе",
     "desktopConnected": "Подключено",
     "desktopNotConnected": "Не подключено",
@@ -5837,6 +5840,21 @@
     "hint": "Возможно, запись сохранена более новой версией CC Switch. Данные сохранены без изменений, их нельзя редактировать или включить; обновление восстановит их, либо запись можно удалить.",
     "confirmTitle": "Удалить нечитаемую запись",
     "confirmMessage": "Удалить «{{name}}»? Будет удалена только эта запись CC Switch; собственные файлы конфигурации приложений не изменятся."
+  },
+  "droid": {
+    "modelKey": "ID модели",
+    "modelKeyHint": "В /model у Droid модель будет показана как {{id}}. Допустимы буквы, цифры, '.', '_' и '-'.",
+    "modelKeyLockedHint": "После добавления модели её ID изменить нельзя.",
+    "modelKeyDuplicate": "Этот ID модели уже используется.",
+    "modelKeyInvalid": "Начните с буквы или цифры и используйте только буквы, цифры, '.', '_' или '-'.",
+    "providerType": "Тип API",
+    "baseUrl": "Базовый URL",
+    "apiKeyHint": "Необязательно. Для эндпоинтов без ключа оставьте пустым; ${VAR} читает переменную окружения.",
+    "model": "Имя модели",
+    "modelHint": "Идентификатор модели, отправляемый в API, например claude-sonnet-4-5.",
+    "maxOutputTokens": "Макс. выходных токенов",
+    "activationHint": "При сохранении модель добавляется в customModels файла ~/.factory/settings.json. Выберите её в списке /model в Droid.",
+    "jsonObjectRequired": "конфигурация должна быть JSON-объектом"
   },
   "zcode": {
     "addModel": "Добавить модель",

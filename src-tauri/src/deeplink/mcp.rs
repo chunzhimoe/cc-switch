@@ -335,6 +335,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
         pi: false,
         omp: false,
         zcode: false,
+        droid: false,
         windsurf: false,
     };
 
@@ -360,6 +361,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
             "pi" => apps.pi = true,
             "omp" => apps.omp = true,
             "zcode" => apps.zcode = true,
+            "droid" => apps.droid = true,
             "windsurf" => apps.windsurf = true,
             other => {
                 return Err(AppError::InvalidInput(format!(

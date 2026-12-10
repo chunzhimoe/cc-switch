@@ -296,7 +296,8 @@ describe("AppsPage layout, grouping and diagnostics", () => {
     const codebuddy = names.findIndex((name) => name.includes("CodeBuddy"));
     expect(names[codebuddy - 1]).toContain("WorkBuddy");
     expect(names[codebuddy + 1]).toContain("ZCode");
-    expect(codebuddy + 1).toBe(names.length - 1);
+    expect(names[codebuddy + 2]).toContain("Factory Droid");
+    expect(codebuddy + 2).toBe(names.length - 1);
     expect(card("CodeBuddy").getByText("1.0.0")).toBeInTheDocument();
 
     fireEvent.click(updateButton("CodeBuddy"));
@@ -701,6 +702,7 @@ describe("AppsPage visibility column", () => {
           "copilot",
           "workbuddy",
           "zcode",
+          "droid",
           "windsurf",
         ].map((app) => [app, false]),
       ),

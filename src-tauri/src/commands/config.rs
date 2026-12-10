@@ -161,6 +161,12 @@ pub async fn get_config_status(
                     .into_owned(),
             })
         }
+        AppType::Droid => Ok(ConfigStatus {
+            exists: crate::droid_config::get_droid_settings_path().exists(),
+            path: crate::droid_config::get_droid_dir()
+                .to_string_lossy()
+                .into_owned(),
+        }),
     }
 }
 
@@ -201,6 +207,7 @@ fn app_config_dir(app: &str) -> Result<std::path::PathBuf, String> {
         AppType::WorkBuddy => crate::workbuddy_config::data_dir(),
         AppType::Codebuddy => crate::codebuddy_config::data_dir(),
         AppType::ZCode => crate::zcode_config::get_zcode_dir(),
+        AppType::Droid => crate::droid_config::get_droid_dir(),
     };
 
     Ok(dir)

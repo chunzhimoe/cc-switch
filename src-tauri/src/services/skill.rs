@@ -808,6 +808,11 @@ impl SkillService {
             | AppType::WorkBuddy
             | AppType::Codebuddy => {}
             AppType::ZCode => {}
+            AppType::Droid => {
+                if let Some(custom) = crate::settings::get_override_dir(app) {
+                    return Ok(custom.join("skills"));
+                }
+            }
             AppType::Pi => {
                 return Ok(crate::pi_config::get_pi_agent_dir()?.join("skills"));
             }
@@ -850,6 +855,7 @@ impl SkillService {
             AppType::Omp => crate::omp_config::get_omp_agent_dir()?.join("skills"),
             AppType::Agy => home.join(".gemini").join("config").join("skills"),
             AppType::ZCode => crate::zcode_config::get_zcode_dir().join("skills"),
+            AppType::Droid => home.join(".factory").join("skills"),
         })
     }
 

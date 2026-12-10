@@ -119,12 +119,14 @@ type Row =
   | { kind: "tool"; tool: ToolName }
   | { kind: "desktop" }
   | { kind: "workbuddy" }
-  | { kind: "zcode" };
+  | { kind: "zcode" }
+  | { kind: "droid" };
 
 const ROW_BY_APP = Object.fromEntries([
   ["claude-desktop", { kind: "desktop" }],
   ["workbuddy", { kind: "workbuddy" }],
   ["zcode", { kind: "zcode" }],
+  ["droid", { kind: "droid" }],
   ...TOOL_NAMES.map((tool) => [TOOL_APP_IDS[tool], { kind: "tool", tool }]),
 ]) as Record<AppId, Row>;
 
@@ -141,7 +143,9 @@ const rowKey = (row: Row): AppId =>
       ? "workbuddy"
       : row.kind === "zcode"
         ? "zcode"
-        : TOOL_APP_IDS[row.tool];
+        : row.kind === "droid"
+          ? "droid"
+          : TOOL_APP_IDS[row.tool];
 
 // 只上下拖，且停在本组的列表框里：列表框裁掉超出的部分，拖出去整行会看不见
 const verticalDragModifiers: Modifier[] = [
@@ -223,6 +227,12 @@ export function AppsPage() {
     queryFn: () => settingsApi.getConfigStatus("zcode"),
     staleTime: 30_000,
   });
+  // Droid 用它自己的安装器安装、升级；这里按 ~/.factory/settings.json 在不在判断「接上没有」
+  const { data: droidStatus, isPending: isDroidStatusPending } = useQuery({
+    queryKey: ["config-status", "droid"],
+    queryFn: () => settingsApi.getConfigStatus("droid"),
+    staleTime: 30_000,
+  });
   const {
     data: agyDesktopStatus,
     isPending: isAgyDesktopStatusPending,
@@ -245,6 +255,9 @@ export function AppsPage() {
     }
     if (row.kind === "zcode") {
       return isZcodeStatusPending ? null : Boolean(zcodeStatus?.exists);
+    }
+    if (row.kind === "droid") {
+      return isDroidStatusPending ? null : Boolean(droidStatus?.exists);
     }
     const info = tools.toolVersionByName.get(row.tool);
     const report = tools.installReports?.[row.tool];
@@ -474,7 +487,24 @@ export function AppsPage() {
   );
 
   const renderRow = (row: Row, section: RowSection["key"]) =>
-    row.kind === "zcode" ? (
+    row.kind === "droid" ? (
+      <AppRow
+        key="droid"
+        app="droid"
+        name={<span className="truncate">{APP_DISPLAY_NAME.droid}</span>}
+        version={
+          <span className="inline-flex items-center gap-1 text-caption text-fg-2">
+            {droidStatus?.exists
+              ? t("appsPage.desktopConnected")
+              : t("appsPage.desktopNotConnected")}
+            <HelpTip title={APP_DISPLAY_NAME.droid} align="end">
+              {t("appsPage.droidHelp")}
+            </HelpTip>
+          </span>
+        }
+        visibility={visibilitySwitch("droid")}
+      />
+    ) : row.kind === "zcode" ? (
       <AppRow
         key="zcode"
         app="zcode"

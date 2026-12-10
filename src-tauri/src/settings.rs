@@ -71,6 +71,8 @@ pub struct VisibleApps {
     pub codebuddy: bool,
     #[serde(default = "default_true")]
     pub zcode: bool,
+    #[serde(default = "default_true")]
+    pub droid: bool,
 }
 
 impl Default for VisibleApps {
@@ -95,6 +97,7 @@ impl Default for VisibleApps {
             workbuddy: true,
             codebuddy: true,
             zcode: true,
+            droid: true,
         }
     }
 }
@@ -122,6 +125,7 @@ impl VisibleApps {
             AppType::WorkBuddy => self.workbuddy,
             AppType::Codebuddy => self.codebuddy,
             AppType::ZCode => self.zcode,
+            AppType::Droid => self.droid,
         }
     }
 }
@@ -692,6 +696,9 @@ pub struct AppSettings {
     /// ZCode 配置根目录（相当于 `~/.zcode`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zcode_config_dir: Option<String>,
+    /// Factory Droid 配置根目录（相当于 `~/.factory`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub droid_config_dir: Option<String>,
 
     // ===== 当前供应商 ID（设备级）=====
     /// 当前 Claude 供应商 ID（本地存储，优先于数据库 is_current）
@@ -859,6 +866,7 @@ impl Default for AppSettings {
             omp_config_dir: None,
             dsh_config_dir: None,
             zcode_config_dir: None,
+            droid_config_dir: None,
             current_provider_claude: None,
             current_provider_claude_desktop: None,
             current_provider_codex: None,
@@ -914,6 +922,7 @@ impl AppSettings {
             &mut self.omp_config_dir,
             &mut self.dsh_config_dir,
             &mut self.zcode_config_dir,
+            &mut self.droid_config_dir,
         ] {
             *dir = dir
                 .as_deref()
@@ -1418,6 +1427,7 @@ pub fn get_override_dir(app: &AppType) -> Option<PathBuf> {
         AppType::Omp => &settings.omp_config_dir,
         AppType::Dsh => &settings.dsh_config_dir,
         AppType::ZCode => &settings.zcode_config_dir,
+        AppType::Droid => &settings.droid_config_dir,
         AppType::ClaudeDesktop
         | AppType::Mcode
         | AppType::Kimi
@@ -1563,7 +1573,8 @@ pub fn get_current_provider(app_type: &AppType) -> Option<String> {
         | AppType::Dsh
         | AppType::Omp
         | AppType::WorkBuddy
-        | AppType::Codebuddy => None,
+        | AppType::Codebuddy
+        | AppType::Droid => None,
     }
 }
 
@@ -1592,7 +1603,8 @@ pub fn set_current_provider(app_type: &AppType, id: Option<&str>) -> Result<(), 
         | AppType::Dsh
         | AppType::Omp
         | AppType::WorkBuddy
-        | AppType::Codebuddy => {}
+        | AppType::Codebuddy
+        | AppType::Droid => {}
     })
 }
 

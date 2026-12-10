@@ -37,6 +37,7 @@ import {
   useHermesModelConfig,
 } from "@/hooks/useHermes";
 import { useZcodeLiveProviderIds } from "@/hooks/useZcode";
+import { useDroidLiveProviderIds } from "@/hooks/useDroid";
 import { useStreamCheck } from "@/hooks/useStreamCheck";
 import { ProviderCard } from "@/components/providers/ProviderCard";
 import { ProviderEmptyState } from "@/components/providers/ProviderEmptyState";
@@ -168,6 +169,11 @@ export function ProviderList({
     isPending: isZcodeLiveIdsPending,
     error: zcodeLiveIdsError,
   } = useZcodeLiveProviderIds(appId === "zcode");
+  const {
+    data: droidLiveIds,
+    isPending: isDroidLiveIdsPending,
+    error: droidLiveIdsError,
+  } = useDroidLiveProviderIds(appId === "droid");
   const { data: hermesModelConfig } = useHermesModelConfig(appId === "hermes");
   const { data: openclawDefaultModel } = useOpenClawDefaultModel(
     appId === "openclaw",
@@ -208,6 +214,7 @@ export function ProviderList({
     (appId === "openclaw" && isOpenclawLiveIdsPending) ||
     (appId === "hermes" && isHermesLiveIdsPending) ||
     (appId === "zcode" && isZcodeLiveIdsPending) ||
+    (appId === "droid" && isDroidLiveIdsPending) ||
     (appHas(appId, "piFamily") && isPiCurrentStatePending);
 
   const isInConfig = useCallback(
@@ -228,6 +235,8 @@ export function ProviderList({
           return hermesLiveIds?.includes(provider.id) ?? false;
         case "zcode":
           return zcodeLiveIds?.includes(provider.id) ?? false;
+        case "droid":
+          return droidLiveIds?.includes(provider.id) ?? false;
         case "pi":
         case "omp":
           return isPiStateReady
@@ -244,6 +253,7 @@ export function ProviderList({
       openclawLiveIds,
       hermesLiveIds,
       zcodeLiveIds,
+      droidLiveIds,
       isPiStateReady,
       piCurrentState,
     ],
@@ -270,6 +280,9 @@ export function ProviderList({
       }
       if (appId === "zcode") {
         return (await providersApi.importZCodeFromLive()) > 0;
+      }
+      if (appId === "droid") {
+        return (await providersApi.importDroidFromLive()) > 0;
       }
       if (appId === "claude-desktop") {
         return (await providersApi.importClaudeDesktopFromClaude()) > 0;
@@ -557,7 +570,9 @@ export function ProviderList({
           ? hermesLiveIdsError
           : appId === "zcode"
             ? zcodeLiveIdsError
-            : null;
+            : appId === "droid"
+              ? droidLiveIdsError
+              : null;
   const liveIdsErrorMessage = liveIdsError
     ? extractErrorMessage(liveIdsError)
     : "";

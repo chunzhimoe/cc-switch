@@ -43,9 +43,10 @@ use crate::store::AppState;
 
 // Re-export sub-module functions for external access
 pub use live::{
-    import_default_config, import_hermes_providers_from_live, import_openclaw_providers_from_live,
-    import_opencode_providers_from_live, import_zcode_providers_from_live, read_live_settings,
-    should_import_default_config_on_startup, sync_current_to_live,
+    import_default_config, import_droid_providers_from_live, import_hermes_providers_from_live,
+    import_openclaw_providers_from_live, import_opencode_providers_from_live,
+    import_zcode_providers_from_live, read_live_settings, should_import_default_config_on_startup,
+    sync_current_to_live,
 };
 
 pub fn import_pi_providers_from_live(state: &AppState) -> Result<usize, AppError> {
@@ -8183,7 +8184,7 @@ impl ProviderService {
             | AppType::Copilot
             | AppType::WorkBuddy
             | AppType::Codebuddy => Ok(String::new()),
-            AppType::ZCode => Ok(String::new()),
+            AppType::ZCode | AppType::Droid => Ok(String::new()),
         }
     }
 
@@ -8211,7 +8212,7 @@ impl ProviderService {
             | AppType::Copilot
             | AppType::WorkBuddy
             | AppType::Codebuddy => Ok(String::new()),
-            AppType::ZCode => Ok(String::new()),
+            AppType::ZCode | AppType::Droid => Ok(String::new()),
         }
     }
 
@@ -9041,6 +9042,9 @@ impl ProviderService {
                         "ZCode configuration must be a JSON object".into(),
                     ));
                 }
+            }
+            AppType::Droid => {
+                crate::droid_config::validate_provider(&provider.id, &provider.settings_config)?;
             }
         }
 

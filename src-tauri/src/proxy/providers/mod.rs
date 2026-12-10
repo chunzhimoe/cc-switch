@@ -145,6 +145,7 @@ pub fn get_adapter(app_type: &AppType) -> Option<Box<dyn ProviderAdapter>> {
         | AppType::WorkBuddy
         | AppType::Codebuddy => return None,
         AppType::ZCode => return None,
+        AppType::Droid => return None,
     })
 }
 

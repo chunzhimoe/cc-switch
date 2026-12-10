@@ -116,6 +116,7 @@ pub fn import_provider_from_deeplink(
             | AppType::Dsh
             | AppType::Omp
             | AppType::ZCode
+            | AppType::Droid
     ) {
         // Display names may be Unicode, but these apps' native keys must pass their slug rules
         // (DeepSeek Harness only takes lowercase hyphenated ids, MCode ASCII letters and digits,
@@ -302,6 +303,10 @@ impl ApiFormat {
             (AppType::ZCode, Anthropic) => Some("anthropic"),
             (AppType::ZCode, OpenAiChat) => Some("openai-compatible"),
             (AppType::ZCode, OpenAiResponses) => Some("openai"),
+            // Droid customModels 的 `provider`
+            (AppType::Droid, Anthropic) => Some("anthropic"),
+            (AppType::Droid, OpenAiChat) => Some("generic-chat-completion-api"),
+            (AppType::Droid, OpenAiResponses) => Some("openai"),
             _ => None,
         }
     }
@@ -440,6 +445,7 @@ pub(crate) fn build_provider_from_request(
         AppType::GrokBuild => build_grokbuild_settings(request)?,
         AppType::OpenCode => build_opencode_settings(request, api_format),
         AppType::ZCode => build_zcode_settings(request, api_format)?,
+        AppType::Droid => build_droid_settings(request, api_format)?,
         AppType::OpenClaw => build_additive_app_settings(request, api_format),
         AppType::Hermes => build_hermes_settings(request, api_format),
         AppType::Pi => build_pi_settings(request, api_format)?,
@@ -1090,6 +1096,34 @@ fn build_zcode_settings(
     );
     config.insert("options".to_string(), json!(options));
     config.insert("models".to_string(), json!(models));
+    Ok(config.into())
+}
+
+/// Build settings for Factory Droid: one `customModels` entry in `~/.factory/settings.json`.
+fn build_droid_settings(
+    request: &DeepLinkImportRequest,
+    api_format: Option<ApiFormat>,
+) -> Result<serde_json::Value, AppError> {
+    let mut config = serde_json::Map::new();
+    config.insert(
+        "model".to_string(),
+        json!(required_link_model(&AppType::Droid, request)?),
+    );
+    config.insert(
+        "provider".to_string(),
+        json!(native_protocol(&AppType::Droid, api_format)),
+    );
+    let endpoint = get_primary_endpoint(request);
+    if !endpoint.is_empty() {
+        config.insert("baseUrl".to_string(), json!(endpoint));
+    }
+    if let Some(api_key) = request
+        .api_key
+        .as_deref()
+        .filter(|key| !key.trim().is_empty())
+    {
+        config.insert("apiKey".to_string(), json!(api_key));
+    }
     Ok(config.into())
 }
 

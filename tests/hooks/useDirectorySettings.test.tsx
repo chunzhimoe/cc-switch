@@ -76,6 +76,7 @@ describe("useDirectorySettings", () => {
       if (app === "omp") return "/remote/omp";
       if (app === "dsh") return "/remote/dsh";
       if (app === "zcode") return "/remote/zcode";
+      if (app === "droid") return "/remote/droid";
       return "/remote/hermes";
     });
     selectConfigDirectoryMock.mockReset();
@@ -104,6 +105,7 @@ describe("useDirectorySettings", () => {
       omp: "/remote/omp",
       dsh: "/remote/dsh",
       zcode: "/remote/zcode",
+      droid: "/remote/droid",
     });
   });
 

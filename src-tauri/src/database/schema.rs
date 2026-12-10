@@ -109,6 +109,7 @@ impl Database {
             enabled_pi BOOLEAN NOT NULL DEFAULT 0,
             enabled_omp BOOLEAN NOT NULL DEFAULT 0,
             enabled_zcode BOOLEAN NOT NULL DEFAULT 0,
+            enabled_droid BOOLEAN NOT NULL DEFAULT 0,
             enabled_windsurf BOOLEAN NOT NULL DEFAULT 0
         )",
             [],
@@ -147,6 +148,7 @@ impl Database {
             enabled_codebuddy BOOLEAN NOT NULL DEFAULT 0,
             enabled_zcode BOOLEAN NOT NULL DEFAULT 0,
             enabled_hermes BOOLEAN NOT NULL DEFAULT 0,
+            enabled_droid BOOLEAN NOT NULL DEFAULT 0,
             enabled_windsurf BOOLEAN NOT NULL DEFAULT 0,
             installed_at INTEGER NOT NULL DEFAULT 0,
             content_hash TEXT,
@@ -813,6 +815,18 @@ impl Database {
                     }
                 }
                 version = Self::get_user_version(conn)?;
+            }
+            // Fork 专属列（Factory Droid）不占 user_version：上游已用掉 v31，再占号会和后续
+            // 上游迁移撞号（见上面的 Windsurf 修复）。每次启动幂等补列，新老库都覆盖。
+            for table in ["mcp_servers", "skills"] {
+                if Self::table_exists(conn, table)? {
+                    Self::add_column_if_missing(
+                        conn,
+                        table,
+                        "enabled_droid",
+                        "BOOLEAN NOT NULL DEFAULT 0",
+                    )?;
+                }
             }
             Ok(())
         })();

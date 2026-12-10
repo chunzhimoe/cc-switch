@@ -59,6 +59,7 @@ import _unity2 from "./unity2.png";
 import _windsurf from "./windsurf.svg?url";
 import _xycai from "./xycai-icon.png";
 import _zcode from "./zcode.png";
+import _droid from "./droid.svg?url";
 import _zetaapi from "./zetaapi-icon.png";
 
 export const icons: Record<string, string> = {
@@ -226,6 +227,7 @@ export const iconUrls: Record<string, string> = {
   windsurf: _windsurf,
   xycai: _xycai,
   zcode: _zcode,
+  droid: _droid,
   zetaapi: _zetaapi,
 };
 

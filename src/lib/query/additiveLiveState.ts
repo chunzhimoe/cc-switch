@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { openclawKeys } from "@/hooks/useOpenClaw";
 import { hermesKeys } from "@/hooks/useHermes";
 import { invalidateZcodeProviderCaches } from "@/hooks/useZcode";
+import { invalidateDroidProviderCaches } from "@/hooks/useDroid";
 import { appHas } from "@/config/appSpecs";
 import type { AppId } from "@/lib/api/types";
 import { invalidatePiProviderCaches } from "./pi";
@@ -38,6 +39,8 @@ export async function refreshAdditiveLiveState(
     ]);
   } else if (app === "zcode") {
     await invalidateZcodeProviderCaches(queryClient);
+  } else if (app === "droid") {
+    await invalidateDroidProviderCaches(queryClient);
   } else if (
     app === "mcode" ||
     app === "dsh" ||

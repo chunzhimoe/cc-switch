@@ -194,6 +194,7 @@ impl StreamCheckService {
             )),
             AppType::Pi => crate::pi_config::provider_base_url(&provider.settings_config),
             AppType::Omp => crate::omp_config::provider_base_url(&provider.settings_config),
+            AppType::Droid => crate::droid_config::provider_base_url(&provider.settings_config),
             AppType::ZCode => provider
                 .settings_config
                 .get("options")

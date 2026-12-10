@@ -30,6 +30,8 @@ macro_rules! app_flags {
             #[serde(default)]
             pub zcode: bool,
             #[serde(default)]
+            pub droid: bool,
+            #[serde(default)]
             pub claude: bool,
             #[serde(default)]
             pub codex: bool,
@@ -51,7 +53,7 @@ macro_rules! app_flags {
 
         impl $name {
             /// [`Self::enabled_apps`] 的顺序：同步、移除都按它走，不要随意调整
-            const ORDER: [AppType; 17] = [
+            const ORDER: [AppType; 18] = [
                 AppType::Claude,
                 AppType::Codex,
                 AppType::Gemini,
@@ -68,6 +70,7 @@ macro_rules! app_flags {
                 AppType::Pi,
                 AppType::Omp,
                 AppType::ZCode,
+                AppType::Droid,
                 AppType::Windsurf,
             ];
 
@@ -89,6 +92,7 @@ macro_rules! app_flags {
                     AppType::WorkBuddy => Some(&mut self.workbuddy),
                     AppType::Codebuddy => Some(&mut self.codebuddy),
                     AppType::ZCode => Some(&mut self.zcode),
+                    AppType::Droid => Some(&mut self.droid),
                     AppType::Windsurf => Some(&mut self.windsurf),
                     AppType::OpenClaw | AppType::ClaudeDesktop => None,
                 }
@@ -346,6 +350,7 @@ pub enum AppType {
     WorkBuddy,
     Codebuddy,
     ZCode,
+    Droid,
     Windsurf,
 }
 
@@ -501,6 +506,13 @@ impl AppType {
                 route_mode: false,
                 stack: false,
             },
+            AppType::Droid => AppSpec {
+                id: "droid",
+                additive: true,
+                local_proxy: false,
+                route_mode: false,
+                stack: false,
+            },
             AppType::Windsurf => AppSpec {
                 id: "windsurf",
                 additive: true,
@@ -537,12 +549,13 @@ impl AppType {
             AppType::Copilot => "Copilot CLI",
             AppType::Codebuddy => "CodeBuddy",
             AppType::ZCode => "ZCode",
+            AppType::Droid => "Factory Droid",
             AppType::Windsurf => "Windsurf",
         }
     }
 
     /// 所有应用，按默认顺序
-    pub const ALL: [AppType; 19] = [
+    pub const ALL: [AppType; 20] = [
         AppType::Claude,
         AppType::ClaudeDesktop,
         AppType::Codex,
@@ -561,6 +574,7 @@ impl AppType {
         AppType::WorkBuddy,
         AppType::Codebuddy,
         AppType::ZCode,
+        AppType::Droid,
         AppType::Windsurf,
     ];
 
@@ -627,11 +641,12 @@ impl FromStr for AppType {
             "workbuddy" | "work-buddy" | "work_buddy" => Ok(AppType::WorkBuddy),
             "codebuddy" | "codebuddy-code" | "codebuddy_code" => Ok(AppType::Codebuddy),
             "zcode" | "z-code" | "z_code" => Ok(AppType::ZCode),
+            "droid" | "factory-droid" | "factory_droid" => Ok(AppType::Droid),
             "windsurf" => Ok(AppType::Windsurf),
             other => Err(AppError::localized(
                 "unsupported_app",
-                format!("不支持的应用标识: '{other}'。可选值: claude, claude-desktop, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, windsurf。"),
-                format!("Unsupported app id: '{other}'. Allowed: claude, claude-desktop, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, windsurf."),
+                format!("不支持的应用标识: '{other}'。可选值: claude, claude-desktop, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, droid, windsurf。"),
+                format!("Unsupported app id: '{other}'. Allowed: claude, claude-desktop, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, droid, windsurf."),
             )),
         }
     }
@@ -992,6 +1007,7 @@ impl MultiAppConfig {
             | AppType::Kimi
             | AppType::Dsh
             | AppType::ZCode
+            | AppType::Droid
             | AppType::Agy
             | AppType::Omp
             | AppType::Copilot
@@ -1046,6 +1062,7 @@ impl MultiAppConfig {
                 | AppType::Kimi
                 | AppType::Dsh
                 | AppType::ZCode
+                | AppType::Droid
                 | AppType::Agy
                 | AppType::Omp
                 | AppType::Copilot

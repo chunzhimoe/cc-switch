@@ -84,6 +84,13 @@ export const DIRECTORY_APPS = [
     placeholderKey: "settings.browsePlaceholderZcode",
     syncsLive: true,
   },
+  {
+    app: "droid",
+    field: "droidConfigDir",
+    defaultFolder: ".factory",
+    placeholderKey: "settings.browsePlaceholderDroid",
+    syncsLive: true,
+  },
 ] as const satisfies readonly {
   app: AppId;
   field: keyof Settings;
