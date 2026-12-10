@@ -13,8 +13,14 @@ const SESSIONS_SECRET_KEY: &str =
     r#"secret://{"extensionId":"codeium.windsurf","key":"windsurf_auth.sessions"}"#;
 const API_SERVER_SECRET_KEY: &str =
     r#"secret://{"extensionId":"codeium.windsurf","key":"windsurf_auth.apiServerUrl"}"#;
+const DEVIN_SESSIONS_SECRET_KEY: &str =
+    r#"secret://{"extensionId":"codeium.windsurf-auth","key":"windsurf_auth.sessions"}"#;
+const DEVIN_API_SERVER_SECRET_KEY: &str =
+    r#"secret://{"extensionId":"codeium.windsurf-auth","key":"windsurf_auth.apiServerUrl"}"#;
 const SELECTED_AUTH_KEY: &str = "codeium.windsurf-windsurf_auth";
 const EXTENSION_STATE_KEY: &str = "codeium.windsurf";
+const DEVIN_EXTENSION_STATE_KEY: &str = "codeium.windsurf-auth";
+const LAST_LOGIN_EMAIL_KEY: &str = "lastLoginEmail";
 const PENDING_API_KEY_MIGRATION_KEY: &str = "windsurf.pendingApiKeyMigration";
 const V10_PREFIX: &[u8] = b"v10";
 const V11_PREFIX: &[u8] = b"v11";
@@ -39,20 +45,30 @@ enum ExistingSecretHealth {
     Invalid,
 }
 
-/// Captures exactly the two authentication secrets inspected during prepare.
-/// The encrypted values are retained only to reject a stale prepared write.
+/// Captures the legacy and Devin authentication secrets inspected during
+/// prepare. The encrypted values are retained only to reject a stale write.
 pub(crate) struct ExistingSecretsSnapshot {
     sessions_raw: Option<String>,
     api_server_raw: Option<String>,
+    devin_sessions_raw: Option<String>,
+    devin_api_server_raw: Option<String>,
     sessions_health: ExistingSecretHealth,
     api_server_health: ExistingSecretHealth,
+    devin_sessions_health: ExistingSecretHealth,
+    devin_api_server_health: ExistingSecretHealth,
 }
 
 impl ExistingSecretsSnapshot {
     pub(crate) fn ensure_unchanged(&self, conn: &Connection) -> Result<(), AppError> {
         let sessions = query_optional_item(conn, SESSIONS_SECRET_KEY)?;
         let api_server = query_optional_item(conn, API_SERVER_SECRET_KEY)?;
-        if sessions != self.sessions_raw || api_server != self.api_server_raw {
+        let devin_sessions = query_optional_item(conn, DEVIN_SESSIONS_SECRET_KEY)?;
+        let devin_api_server = query_optional_item(conn, DEVIN_API_SERVER_SECRET_KEY)?;
+        if sessions != self.sessions_raw
+            || api_server != self.api_server_raw
+            || devin_sessions != self.devin_sessions_raw
+            || devin_api_server != self.devin_api_server_raw
+        {
             return Err(AppError::localized(
                 "windsurf.secret_storage_changed",
                 "Windsurf SecretStorage 在切换准备后发生变化，请重试",
@@ -63,17 +79,18 @@ impl ExistingSecretsSnapshot {
     }
 
     pub(crate) fn log_invalid_replacements(&self) {
-        if self.sessions_health == ExistingSecretHealth::Invalid {
-            log::warn!(
-                "Existing Windsurf sessions secret failed strict validation; \
-                 replacing it after creating a full database backup"
-            );
-        }
-        if self.api_server_health == ExistingSecretHealth::Invalid {
-            log::warn!(
-                "Existing Windsurf API-server secret failed strict validation; \
-                 replacing it after creating a full database backup"
-            );
+        for (kind, health) in [
+            ("sessions", self.sessions_health),
+            ("API-server", self.api_server_health),
+            ("Devin sessions", self.devin_sessions_health),
+            ("Devin API-server", self.devin_api_server_health),
+        ] {
+            if health == ExistingSecretHealth::Invalid {
+                log::warn!(
+                    "Existing Windsurf {kind} secret failed strict validation; \
+                     replacing it after creating a full database backup"
+                );
+            }
         }
     }
 }
@@ -109,6 +126,8 @@ pub(crate) fn inspect_existing_auth_secrets(
 ) -> Result<ExistingSecretsSnapshot, AppError> {
     let sessions_raw = query_optional_item(conn, SESSIONS_SECRET_KEY)?;
     let api_server_raw = query_optional_item(conn, API_SERVER_SECRET_KEY)?;
+    let devin_sessions_raw = query_optional_item(conn, DEVIN_SESSIONS_SECRET_KEY)?;
+    let devin_api_server_raw = query_optional_item(conn, DEVIN_API_SERVER_SECRET_KEY)?;
     let sessions_health = classify_existing_secret(
         sessions_raw.as_deref(),
         ExistingSecretKind::Sessions,
@@ -119,11 +138,25 @@ pub(crate) fn inspect_existing_auth_secrets(
         ExistingSecretKind::ApiServerUrl,
         context,
     )?;
+    let devin_sessions_health = classify_existing_secret(
+        devin_sessions_raw.as_deref(),
+        ExistingSecretKind::Sessions,
+        context,
+    )?;
+    let devin_api_server_health = classify_existing_secret(
+        devin_api_server_raw.as_deref(),
+        ExistingSecretKind::ApiServerUrl,
+        context,
+    )?;
     Ok(ExistingSecretsSnapshot {
         sessions_raw,
         api_server_raw,
+        devin_sessions_raw,
+        devin_api_server_raw,
         sessions_health,
         api_server_health,
+        devin_sessions_health,
+        devin_api_server_health,
     })
 }
 
@@ -161,12 +194,19 @@ pub(crate) fn write_windsurf_auth_data(
         .map_err(|error| AppError::JsonSerialize { source: error })?;
     let encrypted_sessions = encode_encrypted_buffer_json(sessions_plain.as_bytes(), context)?;
     upsert_item(conn, SESSIONS_SECRET_KEY, &encrypted_sessions)?;
+    // Devin 3.16+ activates its own `codeium.windsurf-auth` authentication
+    // provider, which reads only its own SecretStorage slots. Keep both copies
+    // identical so switching the legacy extension is not undone on restart.
+    upsert_item(conn, DEVIN_SESSIONS_SECRET_KEY, &encrypted_sessions)?;
 
     let encrypted_api_server = encode_encrypted_buffer_json(api_server_url.as_bytes(), context)?;
     upsert_item(conn, API_SERVER_SECRET_KEY, &encrypted_api_server)?;
+    upsert_item(conn, DEVIN_API_SERVER_SECRET_KEY, &encrypted_api_server)?;
 
+    let last_login_email = devin_last_login_email(auth_status, account_label);
     upsert_item(conn, SELECTED_AUTH_KEY, account_label)?;
-    upsert_extension_state(conn, api_server_url)?;
+    upsert_extension_state(conn, api_server_url, &last_login_email)?;
+    upsert_devin_extension_state(conn, api_server_url, &last_login_email)?;
 
     let onboarding = serde_json::json!({
         "completed": true,
@@ -201,17 +241,39 @@ pub(crate) fn write_windsurf_auth_data(
     Ok(())
 }
 
-fn upsert_extension_state(conn: &Connection, api_server_url: &str) -> Result<(), AppError> {
-    let existing = query_optional_item(conn, EXTENSION_STATE_KEY)?;
-    let mut state = existing
+pub(crate) fn devin_last_login_email(auth_status: &Value, account_label: &str) -> String {
+    auth_status
+        .get("email")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(account_label)
+        .to_string()
+}
+
+fn read_extension_state(conn: &Connection, key: &str) -> Result<Value, AppError> {
+    let existing = query_optional_item(conn, key)?;
+    Ok(existing
         .as_deref()
         .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
         .filter(Value::is_object)
-        .unwrap_or_else(|| serde_json::json!({}));
+        .unwrap_or_else(|| serde_json::json!({})))
+}
+
+fn upsert_extension_state(
+    conn: &Connection,
+    api_server_url: &str,
+    last_login_email: &str,
+) -> Result<(), AppError> {
+    let mut state = read_extension_state(conn, EXTENSION_STATE_KEY)?;
     if let Some(object) = state.as_object_mut() {
         object.insert(
             "apiServerUrl".to_string(),
             Value::String(api_server_url.to_string()),
+        );
+        object.insert(
+            LAST_LOGIN_EMAIL_KEY.to_string(),
+            Value::String(last_login_email.to_string()),
         );
         object.remove(PENDING_API_KEY_MIGRATION_KEY);
         if object
@@ -228,6 +290,27 @@ fn upsert_extension_state(conn: &Connection, api_server_url: &str) -> Result<(),
     let serialized =
         serde_json::to_string(&state).map_err(|error| AppError::JsonSerialize { source: error })?;
     upsert_item(conn, EXTENSION_STATE_KEY, &serialized)
+}
+
+fn upsert_devin_extension_state(
+    conn: &Connection,
+    api_server_url: &str,
+    last_login_email: &str,
+) -> Result<(), AppError> {
+    let mut state = read_extension_state(conn, DEVIN_EXTENSION_STATE_KEY)?;
+    if let Some(object) = state.as_object_mut() {
+        object.insert(
+            "apiServerUrl".to_string(),
+            Value::String(api_server_url.to_string()),
+        );
+        object.insert(
+            LAST_LOGIN_EMAIL_KEY.to_string(),
+            Value::String(last_login_email.to_string()),
+        );
+    }
+    let serialized =
+        serde_json::to_string(&state).map_err(|error| AppError::JsonSerialize { source: error })?;
+    upsert_item(conn, DEVIN_EXTENSION_STATE_KEY, &serialized)
 }
 
 fn upsert_item(conn: &Connection, key: &str, value: &str) -> Result<(), AppError> {

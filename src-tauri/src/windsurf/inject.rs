@@ -21,8 +21,13 @@ const SESSIONS_SECRET_KEY: &str =
     r#"secret://{"extensionId":"codeium.windsurf","key":"windsurf_auth.sessions"}"#;
 const API_SERVER_SECRET_KEY: &str =
     r#"secret://{"extensionId":"codeium.windsurf","key":"windsurf_auth.apiServerUrl"}"#;
+const DEVIN_SESSIONS_SECRET_KEY: &str =
+    r#"secret://{"extensionId":"codeium.windsurf-auth","key":"windsurf_auth.sessions"}"#;
+const DEVIN_API_SERVER_SECRET_KEY: &str =
+    r#"secret://{"extensionId":"codeium.windsurf-auth","key":"windsurf_auth.apiServerUrl"}"#;
 const SELECTED_AUTH_KEY: &str = "codeium.windsurf-windsurf_auth";
 const EXTENSION_STATE_KEY: &str = "codeium.windsurf";
+const DEVIN_EXTENSION_STATE_KEY: &str = "codeium.windsurf-auth";
 const PENDING_API_KEY_MIGRATION_KEY: &str = "windsurf.pendingApiKeyMigration";
 
 /// Fixed, operation-scoped input for one account injection. It deliberately has
@@ -322,6 +327,33 @@ fn verify_written_account(conn: &Connection, prepared: &PreparedInjection) -> Re
         return Err(verification_error("decrypted apiServerUrl does not match"));
     }
 
+    let devin_sessions_raw = read_required_item(conn, DEVIN_SESSIONS_SECRET_KEY)?;
+    let devin_sessions_plain =
+        decrypt_encrypted_buffer_json(&devin_sessions_raw, &prepared.encryption_context)?;
+    let devin_sessions = serde_json::from_slice::<Value>(&devin_sessions_plain)
+        .map_err(|_| verification_error("decrypted Devin sessions is not valid JSON"))?;
+    if devin_sessions != prepared.expected_sessions {
+        return Err(verification_error(
+            "decrypted Devin sessions does not match the prepared session structure",
+        ));
+    }
+
+    let devin_api_server_raw = read_required_item(conn, DEVIN_API_SERVER_SECRET_KEY)?;
+    let devin_api_server_plain =
+        decrypt_encrypted_buffer_json(&devin_api_server_raw, &prepared.encryption_context)?;
+    let devin_api_server = std::str::from_utf8(&devin_api_server_plain)
+        .map_err(|_| verification_error("decrypted Devin apiServerUrl is not UTF-8"))?;
+    if devin_api_server != prepared.api_server_url {
+        return Err(verification_error(
+            "decrypted Devin apiServerUrl does not match",
+        ));
+    }
+
+    let expected_email = crate::windsurf::auth_write::devin_last_login_email(
+        &prepared.auth_status,
+        &prepared.account_label,
+    );
+
     let selected_auth = read_required_item(conn, SELECTED_AUTH_KEY)?;
     if selected_auth != prepared.account_label {
         return Err(verification_error("selected auth label does not match"));
@@ -340,6 +372,15 @@ fn verify_written_account(conn: &Connection, prepared: &PreparedInjection) -> Re
             "codeium.windsurf.apiServerUrl does not match",
         ));
     }
+    if extension_object
+        .get("lastLoginEmail")
+        .and_then(Value::as_str)
+        != Some(expected_email.as_str())
+    {
+        return Err(verification_error(
+            "codeium.windsurf.lastLoginEmail does not match",
+        ));
+    }
     if extension_object.contains_key(PENDING_API_KEY_MIGRATION_KEY) {
         return Err(verification_error(
             "windsurf.pendingApiKeyMigration was not cleared",
@@ -352,6 +393,31 @@ fn verify_written_account(conn: &Connection, prepared: &PreparedInjection) -> Re
     {
         return Err(verification_error(
             "codeium.installationId is missing or empty",
+        ));
+    }
+
+    let devin_extension_state = read_required_item(conn, DEVIN_EXTENSION_STATE_KEY)?;
+    let devin_extension_state = serde_json::from_str::<Value>(&devin_extension_state)
+        .map_err(|_| verification_error("codeium.windsurf-auth is not valid JSON"))?;
+    let devin_extension_object = devin_extension_state
+        .as_object()
+        .ok_or_else(|| verification_error("codeium.windsurf-auth is not a JSON object"))?;
+    if devin_extension_object
+        .get("apiServerUrl")
+        .and_then(Value::as_str)
+        != Some(prepared.api_server_url.as_str())
+    {
+        return Err(verification_error(
+            "codeium.windsurf-auth.apiServerUrl does not match",
+        ));
+    }
+    if devin_extension_object
+        .get("lastLoginEmail")
+        .and_then(Value::as_str)
+        != Some(expected_email.as_str())
+    {
+        return Err(verification_error(
+            "codeium.windsurf-auth.lastLoginEmail does not match",
         ));
     }
     Ok(())
@@ -496,6 +562,42 @@ mod tests {
             serde_json::from_slice::<Value>(&sessions).expect("session json"),
             prepared.expected_sessions
         );
+
+        let devin_sessions_raw =
+            read_required_item(&conn, DEVIN_SESSIONS_SECRET_KEY).expect("Devin sessions");
+        let devin_sessions =
+            decrypt_encrypted_buffer_json(&devin_sessions_raw, &prepared.encryption_context)
+                .expect("decrypt Devin sessions");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&devin_sessions).expect("Devin session json"),
+            prepared.expected_sessions
+        );
+
+        let devin_state = serde_json::from_str::<Value>(
+            &read_required_item(&conn, DEVIN_EXTENSION_STATE_KEY).expect("Devin state"),
+        )
+        .expect("Devin state json");
+        assert_eq!(
+            devin_state.get("lastLoginEmail").and_then(Value::as_str),
+            Some("test@example.com")
+        );
+    }
+
+    #[test]
+    fn stale_prepared_devin_secret_snapshot_is_refused_without_overwrite() {
+        let temp = TempDir::new().expect("temp dir");
+        let db_path = create_test_db(temp.path(), None);
+        let prepared = test_prepared(&test_account(), db_path.clone());
+        let conn = Connection::open(&db_path).expect("open test db");
+        insert_item(&conn, DEVIN_SESSIONS_SECRET_KEY, "newer-devin-value");
+        drop(conn);
+
+        assert!(inject_prepared(&prepared).is_err());
+        let conn = Connection::open(db_path).expect("open unchanged db");
+        assert_eq!(
+            read_required_item(&conn, DEVIN_SESSIONS_SECRET_KEY).expect("Devin sessions"),
+            "newer-devin-value"
+        );
     }
 
     #[test]
@@ -570,6 +672,8 @@ mod tests {
         let garbage = r#"{"type":"Buffer","data":[118,49,48,1,2,3]}"#;
         insert_item(&conn, SESSIONS_SECRET_KEY, garbage);
         insert_item(&conn, API_SERVER_SECRET_KEY, garbage);
+        insert_item(&conn, DEVIN_SESSIONS_SECRET_KEY, garbage);
+        insert_item(&conn, DEVIN_API_SERVER_SECRET_KEY, garbage);
         insert_item(&conn, "secret://unrelated", "leave-me");
         drop(conn);
 
@@ -585,6 +689,14 @@ mod tests {
             read_required_item(&conn, API_SERVER_SECRET_KEY).expect("api server"),
             garbage
         );
+        assert_ne!(
+            read_required_item(&conn, DEVIN_SESSIONS_SECRET_KEY).expect("Devin sessions"),
+            garbage
+        );
+        assert_ne!(
+            read_required_item(&conn, DEVIN_API_SERVER_SECRET_KEY).expect("Devin api server"),
+            garbage
+        );
         assert_eq!(
             read_required_item(&conn, "secret://unrelated").expect("unrelated secret"),
             "leave-me"
@@ -597,6 +709,18 @@ mod tests {
         insert_item(
             &conn,
             SESSIONS_SECRET_KEY,
+            r#"{"type":"Buffer","data":[118,49,49,1,2,3]}"#,
+        );
+        let context = crate::windsurf::auth_write::test_macos_encryption_context("test-password");
+        assert!(inspect_existing_auth_secrets(&conn, &context).is_err());
+    }
+
+    #[test]
+    fn existing_devin_v11_secret_is_refused_during_prepare() {
+        let conn = verification_db();
+        insert_item(
+            &conn,
+            DEVIN_SESSIONS_SECRET_KEY,
             r#"{"type":"Buffer","data":[118,49,49,1,2,3]}"#,
         );
         let context = crate::windsurf::auth_write::test_macos_encryption_context("test-password");
