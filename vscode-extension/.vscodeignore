@@ -1,0 +1,4 @@
+test/**
+.prettierrc.json
+**/*.vsix
+**/.DS_Store

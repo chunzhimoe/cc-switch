@@ -1,0 +1,434 @@
+{
+  "name": "cc-switch-agents",
+  "displayName": "CC Switch Agents",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "chunzhimoe",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chunzhimoe/cc-switch.git",
+    "directory": "vscode-extension"
+  },
+  "engines": {
+    "vscode": "^1.86.0"
+  },
+  "categories": [
+    "AI",
+    "SCM Providers",
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "codex",
+    "gemini",
+    "droid",
+    "agent",
+    "cli",
+    "terminal"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onView:ccSwitchAgents.agents",
+    "onView:ccSwitchAgents.sessions",
+    "onView:ccSwitchAgents.changes"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ccSwitchAgents",
+          "title": "%container.title%",
+          "icon": "media/agents.svg"
+        }
+      ]
+    },
+    "views": {
+      "ccSwitchAgents": [
+        {
+          "id": "ccSwitchAgents.agents",
+          "name": "%view.agents%",
+          "icon": "media/agents.svg"
+        },
+        {
+          "id": "ccSwitchAgents.sessions",
+          "name": "%view.sessions%",
+          "icon": "media/agents.svg"
+        },
+        {
+          "id": "ccSwitchAgents.changes",
+          "name": "%view.changes%",
+          "icon": "media/agents.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "ccSwitchAgents.sessions",
+        "contents": "%welcome.sessions%"
+      },
+      {
+        "view": "ccSwitchAgents.changes",
+        "contents": "%welcome.changes%",
+        "when": "ccSwitchAgents.gitAvailable"
+      },
+      {
+        "view": "ccSwitchAgents.changes",
+        "contents": "%welcome.changesNoGit%",
+        "when": "!ccSwitchAgents.gitAvailable"
+      }
+    ],
+    "commands": [
+      {
+        "command": "ccSwitchAgents.refreshAgents",
+        "title": "%cmd.refreshAgents%",
+        "category": "%category%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ccSwitchAgents.openSettings",
+        "title": "%cmd.openSettings%",
+        "category": "%category%",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "ccSwitchAgents.launch",
+        "title": "%cmd.launch%",
+        "category": "%category%",
+        "icon": "$(play)"
+      },
+      {
+        "command": "ccSwitchAgents.launchBeside",
+        "title": "%cmd.launchBeside%",
+        "category": "%category%",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "ccSwitchAgents.launchInEditor",
+        "title": "%cmd.launchInEditor%",
+        "category": "%category%",
+        "icon": "$(window)"
+      },
+      {
+        "command": "ccSwitchAgents.launchInPanel",
+        "title": "%cmd.launchInPanel%",
+        "category": "%category%",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "ccSwitchAgents.launchWithPrompt",
+        "title": "%cmd.launchWithPrompt%",
+        "category": "%category%",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "ccSwitchAgents.launchInFolder",
+        "title": "%cmd.launchInFolder%",
+        "category": "%category%",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "ccSwitchAgents.focusSession",
+        "title": "%cmd.focusSession%",
+        "category": "%category%",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "ccSwitchAgents.killSession",
+        "title": "%cmd.killSession%",
+        "category": "%category%",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "ccSwitchAgents.clearEndedSessions",
+        "title": "%cmd.clearEndedSessions%",
+        "category": "%category%",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "ccSwitchAgents.refreshChanges",
+        "title": "%cmd.refreshChanges%",
+        "category": "%category%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ccSwitchAgents.openChange",
+        "title": "%cmd.openChange%",
+        "category": "%category%",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "ccSwitchAgents.openFile",
+        "title": "%cmd.openFile%",
+        "category": "%category%",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "ccSwitchAgents.reviewAllChanges",
+        "title": "%cmd.reviewAllChanges%",
+        "category": "%category%",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "ccSwitchAgents.reviewSessionChanges",
+        "title": "%cmd.reviewSessionChanges%",
+        "category": "%category%",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "ccSwitchAgents.showSessionChanges",
+        "title": "%cmd.showSessionChanges%",
+        "category": "%category%",
+        "icon": "$(history)"
+      },
+      {
+        "command": "ccSwitchAgents.showWorkspaceChanges",
+        "title": "%cmd.showWorkspaceChanges%",
+        "category": "%category%",
+        "icon": "$(close)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "ccSwitchAgents.openChange",
+          "when": "false"
+        },
+        {
+          "command": "ccSwitchAgents.openFile",
+          "when": "false"
+        },
+        {
+          "command": "ccSwitchAgents.showWorkspaceChanges",
+          "when": "ccSwitchAgents.changesMode == session"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ccSwitchAgents.launch",
+          "when": "view == ccSwitchAgents.agents",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ccSwitchAgents.refreshAgents",
+          "when": "view == ccSwitchAgents.agents",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ccSwitchAgents.launchInFolder",
+          "when": "view == ccSwitchAgents.agents",
+          "group": "1_launch@1"
+        },
+        {
+          "command": "ccSwitchAgents.launchWithPrompt",
+          "when": "view == ccSwitchAgents.agents",
+          "group": "1_launch@2"
+        },
+        {
+          "command": "ccSwitchAgents.openSettings",
+          "when": "view == ccSwitchAgents.agents",
+          "group": "9_settings@1"
+        },
+        {
+          "command": "ccSwitchAgents.clearEndedSessions",
+          "when": "view == ccSwitchAgents.sessions",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ccSwitchAgents.showWorkspaceChanges",
+          "when": "view == ccSwitchAgents.changes && ccSwitchAgents.changesMode == session",
+          "group": "navigation@0"
+        },
+        {
+          "command": "ccSwitchAgents.reviewAllChanges",
+          "when": "view == ccSwitchAgents.changes",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ccSwitchAgents.refreshChanges",
+          "when": "view == ccSwitchAgents.changes",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ccSwitchAgents.reviewSessionChanges",
+          "when": "view == ccSwitchAgents.changes",
+          "group": "1_session@1"
+        },
+        {
+          "command": "ccSwitchAgents.showSessionChanges",
+          "when": "view == ccSwitchAgents.changes",
+          "group": "1_session@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "ccSwitchAgents.launch",
+          "when": "view == ccSwitchAgents.agents && viewItem =~ /^agent;/",
+          "group": "inline@1"
+        },
+        {
+          "command": "ccSwitchAgents.launchWithPrompt",
+          "when": "view == ccSwitchAgents.agents && viewItem =~ /;prompt/",
+          "group": "inline@2"
+        },
+        {
+          "command": "ccSwitchAgents.launchBeside",
+          "when": "view == ccSwitchAgents.agents && viewItem =~ /^agent;/",
+          "group": "1_launch@1"
+        },
+        {
+          "command": "ccSwitchAgents.launchInEditor",
+          "when": "view == ccSwitchAgents.agents && viewItem =~ /^agent;/",
+          "group": "1_launch@2"
+        },
+        {
+          "command": "ccSwitchAgents.launchInPanel",
+          "when": "view == ccSwitchAgents.agents && viewItem =~ /^agent;/",
+          "group": "1_launch@3"
+        },
+        {
+          "command": "ccSwitchAgents.launchWithPrompt",
+          "when": "view == ccSwitchAgents.agents && viewItem =~ /;prompt/",
+          "group": "2_options@1"
+        },
+        {
+          "command": "ccSwitchAgents.launchInFolder",
+          "when": "view == ccSwitchAgents.agents && viewItem =~ /^agent;/",
+          "group": "2_options@2"
+        },
+        {
+          "command": "ccSwitchAgents.reviewSessionChanges",
+          "when": "view == ccSwitchAgents.sessions && viewItem =~ /^session;/",
+          "group": "inline@1"
+        },
+        {
+          "command": "ccSwitchAgents.killSession",
+          "when": "view == ccSwitchAgents.sessions && viewItem == session;running",
+          "group": "inline@2"
+        },
+        {
+          "command": "ccSwitchAgents.focusSession",
+          "when": "view == ccSwitchAgents.sessions && viewItem == session;running",
+          "group": "1_session@1"
+        },
+        {
+          "command": "ccSwitchAgents.showSessionChanges",
+          "when": "view == ccSwitchAgents.sessions && viewItem =~ /^session;/",
+          "group": "1_session@2"
+        },
+        {
+          "command": "ccSwitchAgents.reviewSessionChanges",
+          "when": "view == ccSwitchAgents.sessions && viewItem =~ /^session;/",
+          "group": "1_session@3"
+        },
+        {
+          "command": "ccSwitchAgents.killSession",
+          "when": "view == ccSwitchAgents.sessions && viewItem == session;running",
+          "group": "2_kill@1"
+        },
+        {
+          "command": "ccSwitchAgents.openFile",
+          "when": "view == ccSwitchAgents.changes && viewItem == change",
+          "group": "inline@1"
+        },
+        {
+          "command": "ccSwitchAgents.openChange",
+          "when": "view == ccSwitchAgents.changes && viewItem == change",
+          "group": "1_open@1"
+        },
+        {
+          "command": "ccSwitchAgents.openFile",
+          "when": "view == ccSwitchAgents.changes && viewItem == change",
+          "group": "1_open@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "%config.title%",
+      "properties": {
+        "ccSwitchAgents.terminalLocation": {
+          "type": "string",
+          "enum": [
+            "editorBeside",
+            "panel",
+            "editor"
+          ],
+          "default": "editorBeside",
+          "enumDescriptions": [
+            "%config.terminalLocation.editorBeside%",
+            "%config.terminalLocation.panel%",
+            "%config.terminalLocation.editor%"
+          ],
+          "description": "%config.terminalLocation%"
+        },
+        "ccSwitchAgents.customAgents": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "%config.customAgents%",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "install": {
+                "type": "string"
+              },
+              "homepage": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "ccSwitchAgents.hiddenAgents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "%config.hiddenAgents%"
+        },
+        "ccSwitchAgents.showNotInstalled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.showNotInstalled%"
+        },
+        "ccSwitchAgents.extraSearchPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "%config.extraSearchPaths%"
+        }
+      }
+    }
+  }
+}

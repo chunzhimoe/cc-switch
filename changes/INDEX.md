@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-10 VS Code 侧边栏 Agent 插件](./2026-12-10_VSCode侧边栏Agent插件.md) — 新增独立 VS Code 插件 `chunzhimoe.cc-switch-agents`，侧边栏一键启动 CLI Agent、跟踪会话并审查改动；已打包为 `.vsix`。
 - [2026-12-10 v4.0.53 发布](./2026-12-10_v4.0.53发布.md) — 版本号升到 4.0.53 并新增应用内更新摘要，发布新版 Devin 认证扩展切号修复与 Factory Droid 应用支持。
 - [2026-12-10 Devin 新认证扩展切号修复](./2026-12-10_Devin新认证扩展切号修复.md) — Devin 3.16 的 `codeium.windsurf-auth` 扩展只读自己的 SecretStorage；切号同时写入新旧两份 secret 和 state，并在导入时优先读取新 secret，修复切号后仍是旧账号的问题。
 - [2026-12-08 v4.0.52 发布](./2026-12-08_v4.0.52发布.md) — 版本号升到 4.0.52 并新增应用内更新摘要，发布家庭组小时时段数据/自定义时段查询、Google 重置周期自动清理与按具体 Antigravity 账号独立查额度。

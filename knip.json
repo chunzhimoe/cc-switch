@@ -5,7 +5,8 @@
     "src/components/ui/**",
     "scripts/generate-download-manifest.mjs",
     "scripts/rewrite-updater-manifest.mjs",
-    "agy-family-server/**"
+    "agy-family-server/**",
+    "vscode-extension/**"
   ],
   "ignoreDependencies": ["@vitest/coverage-v8"]
 }
