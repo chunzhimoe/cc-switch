@@ -167,6 +167,10 @@ pub async fn get_config_status(
                 .to_string_lossy()
                 .into_owned(),
         }),
+        AppType::Amp => Ok(ConfigStatus {
+            exists: crate::amp_config::get_amp_settings_path().exists(),
+            path: crate::amp_config::get_amp_dir().to_string_lossy().into_owned(),
+        }),
     }
 }
 
@@ -208,6 +212,7 @@ fn app_config_dir(app: &str) -> Result<std::path::PathBuf, String> {
         AppType::Codebuddy => crate::codebuddy_config::data_dir(),
         AppType::ZCode => crate::zcode_config::get_zcode_dir(),
         AppType::Droid => crate::droid_config::get_droid_dir(),
+        AppType::Amp => crate::amp_config::get_amp_dir(),
     };
 
     Ok(dir)

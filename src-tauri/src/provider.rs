@@ -323,6 +323,8 @@ impl Provider {
                 str_at(settings.get("baseUrl")),
                 str_at(settings.get("apiKey")),
             ),
+            // Amp session usage is imported from local threads, not a provider row.
+            AppType::Amp => (String::new(), String::new()),
             // ZCode nests credentials under `options` (baseURL/apiKey), same as OpenCode.
             AppType::ZCode => {
                 let options = settings.get("options");

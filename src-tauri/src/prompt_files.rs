@@ -56,6 +56,7 @@ pub fn prompt_file_path(app: &AppType) -> Result<PathBuf, AppError> {
         AppType::ZCode => crate::zcode_config::get_zcode_dir(),
         // Droid 的个人指令是 `~/.factory/AGENTS.md`（docs.factory.ai /cli/configuration/agents-md）。
         AppType::Droid => crate::droid_config::get_droid_dir(),
+        AppType::Amp => crate::amp_config::get_amp_dir(),
         AppType::ClaudeDesktop => unreachable!("handled above"),
     };
 
@@ -75,7 +76,7 @@ pub fn prompt_file_path(app: &AppType) -> Result<PathBuf, AppError> {
         | AppType::Omp => "AGENTS.md",
         AppType::Copilot => "copilot-instructions.md",
         AppType::WorkBuddy => "MEMORY.md",
-        AppType::ZCode | AppType::Droid => "AGENTS.md",
+        AppType::ZCode | AppType::Droid | AppType::Amp => "AGENTS.md",
         AppType::ClaudeDesktop => unreachable!("handled above"),
     };
 

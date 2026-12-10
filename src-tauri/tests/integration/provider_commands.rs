@@ -802,6 +802,7 @@ command = "say"
                 codebuddy: false,
                 zcode: false,
                 droid: false,
+                amp: false,
                 dsh: false,
                 workbuddy: false,
                 pi: false,

@@ -10,7 +10,7 @@ use tauri::AppHandle;
 use tool_lifecycle_progress::ToolLifecycleProgress;
 
 #[path = "tool_discovery.rs"]
-pub(super) mod tool_discovery;
+pub(crate) mod tool_discovery;
 #[path = "tool_lifecycle_command.rs"]
 mod tool_lifecycle_command;
 #[path = "tool_lifecycle_progress.rs"]

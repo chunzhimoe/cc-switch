@@ -41,6 +41,7 @@ export interface SkillApps {
   codebuddy?: boolean;
   zcode?: boolean;
   droid?: boolean;
+  amp?: boolean;
   windsurf?: boolean;
 }
 

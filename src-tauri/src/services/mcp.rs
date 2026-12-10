@@ -447,6 +447,7 @@ impl McpService {
             AppType::Windsurf => {
                 mcp::sync_single_server_to_windsurf(&server.id, &server.server)?;
             }
+            AppType::Amp => mcp::sync_single_server_to_amp(&server.id, &server.server)?,
         }
         Ok(())
     }
@@ -499,6 +500,7 @@ impl McpService {
             AppType::ZCode => mcp::remove_server_from_zcode(id)?,
             AppType::Droid => mcp::remove_server_from_droid(id)?,
             AppType::Windsurf => mcp::remove_server_from_windsurf(id)?,
+            AppType::Amp => mcp::remove_server_from_amp(id)?,
         }
         Ok(())
     }
@@ -661,6 +663,7 @@ impl McpService {
             AppType::Hermes => mcp::import_from_hermes,
             AppType::ZCode => mcp::import_from_zcode,
             AppType::Droid => mcp::import_from_droid,
+            AppType::Amp => mcp::import_from_amp,
             AppType::Mcode => return mcp::mcode::import(state),
             AppType::Kimi => return mcp::kimi::import(state),
             AppType::Dsh => return mcp::dsh::import(state),
@@ -765,6 +768,7 @@ impl McpService {
             AppType::ZCode,
             AppType::Droid,
             AppType::Windsurf,
+            AppType::Amp,
         ] {
             match Self::import_from_app(state, &app) {
                 Ok(count) => total += count,

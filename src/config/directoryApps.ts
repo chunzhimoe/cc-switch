@@ -91,6 +91,13 @@ export const DIRECTORY_APPS = [
     placeholderKey: "settings.browsePlaceholderDroid",
     syncsLive: true,
   },
+  {
+    app: "amp",
+    field: "ampConfigDir",
+    defaultFolder: ".config/amp",
+    placeholderKey: "settings.browsePlaceholderAmp",
+    syncsLive: true,
+  },
 ] as const satisfies readonly {
   app: AppId;
   field: keyof Settings;

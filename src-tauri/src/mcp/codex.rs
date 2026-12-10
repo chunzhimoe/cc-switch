@@ -243,6 +243,7 @@ pub fn import_from_codex(config: &mut MultiAppConfig) -> Result<usize, AppError>
                             zcode: false,
                             droid: false,
                             windsurf: false,
+                            amp: false,
                         },
                         description: None,
                         homepage: None,

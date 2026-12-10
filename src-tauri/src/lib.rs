@@ -20,6 +20,7 @@ mod copilot_vscode;
 mod database;
 mod deeplink;
 mod droid_config;
+mod amp_config;
 mod dsh_config;
 mod error;
 #[cfg(test)]

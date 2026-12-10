@@ -30,6 +30,7 @@ const ENDPOINT_TIMEOUT_SECS: Record<AppId, number> = {
   zcode: 8,
   droid: 8,
   windsurf: 8,
+  amp: 8,
 };
 
 interface TestResult {

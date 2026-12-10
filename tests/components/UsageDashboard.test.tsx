@@ -402,6 +402,7 @@ describe("UsageDashboard", () => {
         zcode: false,
         droid: false,
         windsurf: false,
+        amp: false,
       },
     });
     renderDashboard({ initialAppType: "gemini" });

@@ -337,6 +337,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
         zcode: false,
         droid: false,
         windsurf: false,
+        amp: false,
     };
 
     for app in apps_str.split(',') {
@@ -363,6 +364,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
             "zcode" => apps.zcode = true,
             "droid" => apps.droid = true,
             "windsurf" => apps.windsurf = true,
+            "amp" => apps.amp = true,
             other => {
                 return Err(AppError::InvalidInput(format!(
                     "Invalid app in 'apps': {other}"
