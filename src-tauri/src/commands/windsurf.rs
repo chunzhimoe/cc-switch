@@ -274,6 +274,22 @@ pub fn get_windsurf_byok_status() -> Result<byok::ByokStatus, String> {
 }
 
 #[tauri::command]
+pub fn get_windsurf_byok_edit_document(
+    expected_path: String,
+) -> Result<byok::ByokEditDocument, String> {
+    byok::edit_document(&expected_path).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn save_windsurf_byok_edit(
+    expected_path: String,
+    expected_revision: String,
+    text: String,
+) -> Result<(), String> {
+    byok::save_edit(&expected_path, &expected_revision, &text).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn sync_windsurf_byok(expected_path: String) -> Result<(), String> {
     byok::snapshot(&expected_path).map_err(|error| error.to_string())
 }

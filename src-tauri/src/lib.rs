@@ -1995,6 +1995,8 @@ pub fn run() {
             commands::list_windsurf_accounts,
             commands::import_windsurf_from_local,
             commands::get_windsurf_byok_status,
+            commands::get_windsurf_byok_edit_document,
+            commands::save_windsurf_byok_edit,
             commands::sync_windsurf_byok,
             commands::restore_windsurf_byok,
             commands::set_windsurf_byok_enabled,

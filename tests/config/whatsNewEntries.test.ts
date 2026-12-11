@@ -23,7 +23,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 // 弹窗渲染时直接读 item.type、item[语言]，结构不对会让整个应用落进错误页，
-// 所以这里对任意 JSON 都只报问题、不抛错。发版前 release.yml 也跑这份检查。
+// 所以这里对任意 JSON 都只报问题、不抛错。CI 会运行这份检查。
 function problemsOf(path: string, data: unknown): string[] {
   const name = path.split("/").pop()!;
   const problems: string[] = [];

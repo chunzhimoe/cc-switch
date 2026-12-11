@@ -1,17 +1,34 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { ExternalLink, RefreshCw, RotateCcw, Save } from "lucide-react";
+import { ExternalLink, Pencil, RefreshCw, RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { windsurfKeys } from "@/hooks/useWindsurf";
 import { windsurfApi } from "@/lib/api/windsurf";
 
 export function WindsurfByokSection() {
   const { t } = useTranslation();
   const [restorePath, setRestorePath] = useState<string | null>(null);
+  const [editor, setEditor] = useState<{
+    path: string;
+    revision: string;
+    original: string;
+    text: string;
+  } | null>(null);
+  const [editorBusy, setEditorBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const query = useQuery({
     queryKey: [...windsurfKeys.all, "byok"],
     queryFn: windsurfApi.getByokStatus,
@@ -46,8 +63,38 @@ export function WindsurfByokSection() {
     onError: (error) => toast.error(String(error)),
     onSettled: () => setRestorePath(null),
   });
+
+  async function openEditor(path: string) {
+    setEditorBusy(true);
+    setEditError(null);
+    try {
+      const { revision, text } = await windsurfApi.getByokEditDocument(path);
+      setEditor({ path, revision, text, original: text });
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setEditorBusy(false);
+    }
+  }
+
+  async function saveEditor() {
+    if (!editor || editorBusy || editor.text === editor.original) return;
+    setEditorBusy(true);
+    setEditError(null);
+    try {
+      await windsurfApi.saveByokEdit(editor.path, editor.revision, editor.text);
+      setEditor(null);
+      void query.refetch();
+      toast.success(t("windsurf.byok.saved"));
+    } catch (error) {
+      setEditError(String(error));
+    } finally {
+      setEditorBusy(false);
+    }
+  }
+
   const config = query.data;
-  const disabled = operation.isPending || query.isFetching;
+  const disabled = operation.isPending || query.isFetching || editorBusy;
 
   return (
     <section className="rounded-xl border border-border-default bg-card p-4">
@@ -69,6 +116,15 @@ export function WindsurfByokSection() {
           >
             <RefreshCw className="mr-2 h-4 w-4" />
             {t("windsurf.actions.detect")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={disabled || !config?.localExists}
+            onClick={() => config && void openEditor(config.path)}
+          >
+            <Pencil className="mr-2 h-4 w-4" />
+            {t("windsurf.byok.edit")}
           </Button>
           <Button
             variant="outline"
@@ -164,6 +220,67 @@ export function WindsurfByokSection() {
           </div>
         )}
       </div>
+
+      <Dialog
+        open={editor !== null}
+        onOpenChange={(open) => {
+          if (!open && !editorBusy) setEditor(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-3xl"
+          onEscapeKeyDown={(event) => {
+            if (editorBusy) event.preventDefault();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("windsurf.byok.edit")}</DialogTitle>
+            <DialogDescription>
+              {t("windsurf.byok.editDescription")}
+            </DialogDescription>
+          </DialogHeader>
+          {editor && (
+            <div className="flex min-h-0 flex-auto flex-col gap-2 px-6">
+              <p className="break-all font-mono text-xs text-muted-foreground">
+                {editor.path}
+              </p>
+              <Textarea
+                aria-label={t("windsurf.byok.edit")}
+                value={editor.text}
+                disabled={editorBusy}
+                className="h-[50vh] min-h-0 resize-none font-mono text-xs"
+                onChange={(event) => {
+                  const text = event.target.value;
+                  setEditor({ ...editor, text });
+                  setEditError(null);
+                }}
+              />
+              {editError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {editError}
+                </p>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={editorBusy}
+              onClick={() => setEditor(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              disabled={
+                editorBusy || !editor || editor.text === editor.original
+              }
+              onClick={() => void saveEditor()}
+            >
+              {t("common.save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         isOpen={restorePath !== null}

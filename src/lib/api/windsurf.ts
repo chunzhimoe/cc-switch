@@ -116,6 +116,23 @@ export const windsurfApi = {
 
   getByokStatus: () => invoke<WindsurfByokStatus>("get_windsurf_byok_status"),
 
+  getByokEditDocument: (expectedPath: string) =>
+    invoke<{ text: string; revision: string }>(
+      "get_windsurf_byok_edit_document",
+      { expectedPath },
+    ),
+
+  saveByokEdit: (
+    expectedPath: string,
+    expectedRevision: string,
+    text: string,
+  ) =>
+    invoke<void>("save_windsurf_byok_edit", {
+      expectedPath,
+      expectedRevision,
+      text,
+    }),
+
   syncByok: (expectedPath: string) =>
     invoke<void>("sync_windsurf_byok", { expectedPath }),
 

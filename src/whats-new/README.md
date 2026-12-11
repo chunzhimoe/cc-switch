@@ -32,4 +32,4 @@
 
 ## 什么时候写
 
-和三语发布说明一起，放进打 tag 之前的 `docs(release)` 提交。`release.yml` 会先检查 `src/whats-new/<版本>.json` 是否存在，缺了直接失败，不会白跑构建。
+和三语发布说明一起，放进发布前的 `docs(release)` 提交。本地打包脚本会检查当前版本对应的 `src/whats-new/<版本>.json` 是否存在，缺了直接失败；文件结构由 CI 检查。

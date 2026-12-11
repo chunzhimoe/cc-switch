@@ -5,13 +5,15 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
-use crate::config::{atomic_write_private, get_app_config_dir};
+use crate::config::{atomic_write_private, get_app_config_dir, stage_write};
 use crate::error::AppError;
 
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const SNAPSHOT: &str = "devin_fusion_byok.json";
 const PRE_RESTORE: &str = "devin_fusion_byok_before_restore.json";
+const PRE_EDIT: &str = "devin_fusion_byok_before_edit.json";
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize)]
@@ -22,6 +24,12 @@ pub struct ByokStatus {
     enabled: Option<bool>,
     provider_count: Option<usize>,
     has_snapshot: bool,
+}
+
+#[derive(Serialize)]
+pub struct ByokEditDocument {
+    text: String,
+    revision: String,
 }
 
 fn config_under(profile: &Path) -> PathBuf {
@@ -121,6 +129,59 @@ fn require_bytes(path: &Path) -> Result<Vec<u8>, AppError> {
     read_bytes(path)?.ok_or_else(|| missing_config(path))
 }
 
+fn revision(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn edit_document_at(path: &Path) -> Result<ByokEditDocument, AppError> {
+    let bytes = require_bytes(path)?;
+    let revision = revision(&bytes);
+    let text = String::from_utf8(bytes).map_err(|_| invalid_config(path))?;
+    Ok(ByokEditDocument { text, revision })
+}
+
+fn edit_conflict() -> AppError {
+    AppError::localized(
+        "windsurf.byok.editConflict",
+        "Devin Fusion BYOK 配置已被其他程序修改。请先复制需要保留的改动，再关闭编辑器重新打开。",
+        "The Devin Fusion BYOK config was changed by another program. Copy any edits you want to keep, then close and reopen the editor.",
+    )
+}
+
+fn edit_at(
+    path: &Path,
+    storage: &Path,
+    expected_revision: &str,
+    text: &str,
+) -> Result<(), AppError> {
+    let data = text.as_bytes();
+    if data.len() as u64 > MAX_BYTES {
+        return Err(AppError::InvalidInput(
+            "Devin Fusion BYOK config exceeds 8 MiB".into(),
+        ));
+    }
+    parse(data, path)?;
+    let current = require_bytes(path)?;
+    if revision(&current) != expected_revision {
+        return Err(edit_conflict());
+    }
+    if current == data {
+        return Ok(());
+    }
+    let staged = stage_write(path, data, Some(0o600), false)?;
+    let ready = atomic_write_private(&storage.join(PRE_EDIT), &current).and_then(|()| {
+        if require_bytes(path)? != current {
+            return Err(edit_conflict());
+        }
+        Ok(())
+    });
+    if let Err(error) = ready {
+        staged.discard();
+        return Err(error);
+    }
+    staged.commit()
+}
+
 fn is_enabled(document: &Value) -> bool {
     document.get("enabled").and_then(Value::as_bool) != Some(false)
 }
@@ -212,6 +273,24 @@ pub(crate) fn restore(expected_path: &str) -> Result<(), AppError> {
 pub(crate) fn set_enabled(expected_path: &str, enabled: bool) -> Result<(), AppError> {
     let _guard = WRITE_LOCK.lock()?;
     set_enabled_at(&config_path_checked(expected_path)?, enabled)
+}
+
+pub(crate) fn edit_document(expected_path: &str) -> Result<ByokEditDocument, AppError> {
+    edit_document_at(&config_path_checked(expected_path)?)
+}
+
+pub(crate) fn save_edit(
+    expected_path: &str,
+    expected_revision: &str,
+    text: &str,
+) -> Result<(), AppError> {
+    let _guard = WRITE_LOCK.lock()?;
+    edit_at(
+        &config_path_checked(expected_path)?,
+        &get_app_config_dir(),
+        expected_revision,
+        text,
+    )
 }
 
 #[cfg(test)]
@@ -312,6 +391,66 @@ mod tests {
         let before = fs::read(&live).expect("read live before no-op");
         set_enabled_at(&live, false).expect("disable no-op");
         assert_eq!(fs::read(&live).expect("read live after no-op"), before);
+    }
+
+    #[test]
+    fn edit_can_repair_malformed_config_and_save_original_bytes() {
+        let temp = tempdir().expect("tempdir");
+        let live_dir = temp.path().join("live");
+        let storage = temp.path().join("storage");
+        fs::create_dir_all(&live_dir).expect("live dir");
+        fs::create_dir_all(&storage).expect("storage dir");
+        let live = write_config(&live_dir, b"{");
+
+        let document = edit_document_at(&live).expect("edit document");
+        edit_at(
+            &live,
+            &storage,
+            &document.revision,
+            std::str::from_utf8(valid_config()).expect("valid utf8"),
+        )
+        .expect("repair edit");
+
+        assert_eq!(fs::read(&live).expect("read live"), valid_config());
+        assert_eq!(
+            fs::read(storage.join(PRE_EDIT)).expect("read pre-edit"),
+            b"{"
+        );
+    }
+
+    #[test]
+    fn invalid_or_stale_edit_does_not_overwrite_live_config() {
+        let temp = tempdir().expect("tempdir");
+        let live_dir = temp.path().join("live");
+        let storage = temp.path().join("storage");
+        fs::create_dir_all(&live_dir).expect("live dir");
+        fs::create_dir_all(&storage).expect("storage dir");
+        let live = write_config(&live_dir, valid_config());
+        let document = edit_document_at(&live).expect("edit document");
+
+        assert!(edit_at(&live, &storage, &document.revision, "{").is_err());
+        assert!(edit_at(&live, &storage, &document.revision, r#"{"foo":[]}"#).is_err());
+        assert_eq!(fs::read(&live).expect("read live"), valid_config());
+
+        let external = br#"{"providers":[],"external":true}"#;
+        fs::write(&live, external).expect("write external config");
+        let error = edit_at(
+            &live,
+            &storage,
+            &document.revision,
+            std::str::from_utf8(valid_config()).expect("valid utf8"),
+        )
+        .expect_err("stale edit must conflict");
+
+        assert!(matches!(
+            error,
+            AppError::Localized {
+                key: "windsurf.byok.editConflict",
+                ..
+            }
+        ));
+        assert_eq!(fs::read(&live).expect("read live"), external);
+        assert!(!storage.join(PRE_EDIT).exists());
     }
 
     #[test]

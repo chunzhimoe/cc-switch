@@ -4,20 +4,34 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { createTestQueryClient } from "../utils/testQueryClient";
 
-const { switchAccount, settings, idleAction, getByokStatus, restoreByok } =
-  vi.hoisted(() => ({
-    switchAccount: vi.fn(),
-    settings: { windsurfAppPath: "/Applications/Windsurf.app" },
-    idleAction: { isPending: false, mutateAsync: vi.fn() },
-    getByokStatus: vi.fn().mockResolvedValue({
-      path: "/fixture/config.json",
-      localExists: true,
-      enabled: true,
-      providerCount: 1,
-      hasSnapshot: true,
-    }),
-    restoreByok: vi.fn().mockResolvedValue(undefined),
-  }));
+const {
+  switchAccount,
+  settings,
+  idleAction,
+  getByokStatus,
+  restoreByok,
+  syncByok,
+  getByokEditDocument,
+  saveByokEdit,
+} = vi.hoisted(() => ({
+  switchAccount: vi.fn(),
+  settings: { windsurfAppPath: "/Applications/Windsurf.app" },
+  idleAction: { isPending: false, mutateAsync: vi.fn() },
+  getByokStatus: vi.fn().mockResolvedValue({
+    path: "/fixture/config.json",
+    localExists: true,
+    enabled: true,
+    providerCount: 1,
+    hasSnapshot: true,
+  }),
+  restoreByok: vi.fn().mockResolvedValue(undefined),
+  syncByok: vi.fn().mockResolvedValue(undefined),
+  getByokEditDocument: vi.fn().mockResolvedValue({
+    revision: "fixture-revision",
+    text: '{"providers":[{"apiKey":"fake-secret"}]}',
+  }),
+  saveByokEdit: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -84,6 +98,9 @@ vi.mock("@/lib/api/windsurf", async (importOriginal) => {
       ...actual.windsurfApi,
       getByokStatus,
       restoreByok,
+      syncByok,
+      getByokEditDocument,
+      saveByokEdit,
     },
   };
 });
@@ -198,10 +215,67 @@ describe("WindsurfAccountsPanel switch feedback", () => {
   });
 });
 
-describe("WindsurfAccountsPanel BYOK restore", () => {
+describe("WindsurfAccountsPanel BYOK", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+
+  it("syncs the shown BYOK path without opening the editor document", async () => {
+    renderPanel();
+    const syncButton = await screen.findByRole("button", {
+      name: "windsurf.byok.sync",
+    });
+    await waitFor(() => expect(syncButton).toBeEnabled());
+    fireEvent.click(syncButton);
+
+    await waitFor(() =>
+      expect(syncByok).toHaveBeenCalledWith("/fixture/config.json"),
+    );
+    expect(getByokEditDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "submits exact edit and handles a conflict (conflict=%s)",
+    async (conflict) => {
+      renderPanel();
+      const editButton = await screen.findByRole("button", {
+        name: "windsurf.byok.edit",
+      });
+      await waitFor(() => expect(editButton).toBeEnabled());
+      fireEvent.click(editButton);
+      const textbox = await screen.findByRole("textbox", {
+        name: "windsurf.byok.edit",
+      });
+      const edited =
+        '{"providers":[{"id":"fixture","apiKey":"fake-secret-edit"}],"presets":[]}';
+      fireEvent.change(textbox, { target: { value: edited } });
+      if (conflict) {
+        saveByokEdit.mockRejectedValueOnce("changed outside CC Switch");
+      }
+
+      fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+
+      await waitFor(() =>
+        expect(saveByokEdit).toHaveBeenCalledWith(
+          "/fixture/config.json",
+          "fixture-revision",
+          edited,
+        ),
+      );
+      if (conflict) {
+        await screen.findByText(/changed outside CC Switch/);
+        expect(
+          screen.getByRole("textbox", { name: "windsurf.byok.edit" }),
+        ).toHaveValue(edited);
+      } else {
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("textbox", { name: "windsurf.byok.edit" }),
+          ).toBeNull(),
+        );
+      }
+    },
+  );
 
   it("restores only after explicit confirmation and binds it to the shown BYOK path", async () => {
     renderPanel();
