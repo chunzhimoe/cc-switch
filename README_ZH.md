@@ -588,15 +588,13 @@ CC_SWITCH_GDK_BACKEND=wayland ./CC-Switch-*.AppImage
 
 更多问题请查看用户手册中的[常见问题](docs/user-manual/zh/5-faq/5.2-questions.md)。
 
-## 本地打包
-
-Windows 和 Linux 安装包可在本机构建，不会上传 Release 或生成更新器元数据；具体环境要求和命令见 [docs/local-packaging.md](docs/local-packaging.md)。
-
 ## 贡献
 
 欢迎提交 Issue 反馈问题和建议！新功能开发前，请先开 Issue 讨论实现方案，不适合项目的功能性 PR 有可能会被关闭。
 
 开发环境、提交前检查和架构说明见 [CONTRIBUTING.md](CONTRIBUTING.md#贡献指南)；使用问题请先看 [SUPPORT.md](SUPPORT.md)；安全漏洞请按 [SECURITY.md](SECURITY.md) 私下报告。
+
+Windows 和 Linux 安装包可在本机构建，不会上传 Release 或生成更新器元数据；具体环境要求和命令见[本地打包说明](docs/local-packaging.md)。
 
 **技术栈**：Tauri 2 · Rust · React 18 · TypeScript · SQLite
 
