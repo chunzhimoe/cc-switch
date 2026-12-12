@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-12 v4.0.56 发布](./2026-12-12_v4.0.56发布.md) — 发布 BYOK 内置 JSON 编辑与保存冲突保护；恢复仅 Windows/Linux x64/arm64 的 tag 触发 Actions 发布，无 macOS Release 任务。
 - [2026-12-11 BYOK 内置编辑与本地打包](./2026-12-11_BYOK内置编辑与本地打包.md) — Windsurf Devin Fusion BYOK 支持带 revision 冲突保护的内置 JSON 编辑与修改前备份；发布改为本地 Windows/Linux 打包脚本，移除过时 release workflow。
 - [2026-12-10 v4.0.55 发布](./2026-12-10_v4.0.55发布.md) — 更新版本与应用内摘要，纳入 Windsurf 本机 Devin Fusion BYOK 管理、Droid 配置增强及 Amp 集成移除。
 - [2026-12-10 Windsurf Devin Fusion BYOK 快照](./2026-12-10_WindsurfDevinFusionBYOK快照.md) — 本机私有快照、确认恢复、启用开关和系统编辑器打开原生 JSON，不经 IPC 暴露密钥。

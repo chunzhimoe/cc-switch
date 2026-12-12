@@ -1,0 +1,19 @@
+{
+  "version": "4.0.56",
+  "items": [
+    {
+      "type": "new",
+      "zh": "在应用内编辑 Devin Fusion BYOK 原生配置",
+      "zh-TW": "在應用程式內編輯 Devin Fusion BYOK 原生設定",
+      "en": "Edit the original Devin Fusion BYOK JSON in CC Switch",
+      "ja": "CC Switch で Devin Fusion BYOK の元の JSON を編集"
+    },
+    {
+      "type": "improve",
+      "zh": "BYOK 保存前备份配置，外部修改时阻止覆盖",
+      "zh-TW": "BYOK 儲存前備份設定，檔案遭外部修改時阻止覆寫",
+      "en": "Back up BYOK before saving and protect config edits from external changes",
+      "ja": "BYOK 保存前にバックアップし、外部変更時の上書きを防止"
+    }
+  ]
+}

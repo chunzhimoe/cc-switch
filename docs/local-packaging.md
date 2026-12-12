@@ -60,3 +60,7 @@ sudo apt install -y \
 ```
 
 随后执行通用命令。脚本会为 linuxdeploy 排除不稳定的 Wayland、Xcursor 和 xkbcommon 运行库；如需调整，可先设置 `LINUXDEPLOY_EXCLUDED_LIBRARIES`。
+
+## GitHub 发布
+
+`v*` 标签会触发 Windows/Linux 的 x64 和 arm64 Release 打包，不包含 macOS DMG。手动触发的工作流只上传 Actions artifacts，不发布 Release。`pnpm build` 的本地打包入口仍然单独保留，行为不变。
