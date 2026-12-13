@@ -59,4 +59,5 @@ cc-switch 会把本机 Antigravity 会话按 UTC 日期和会话聚合成切片�
 - 用量按 `(member_id, account_key, date_utc, session_id)` 幂等 upsert，重复上报同一切片不会重复累计。
 - 日期统一使用 UTC 的 `YYYY-MM-DD`。
 - 服务器只保存聚合后的会话切片和配额快照，不保存 prompt、代码或会话内容。
-- 当前 Google 周重置周期内的所有会话切片、小时桶和配额快照都会完整保留；Google 重置周期切换时，服务器自动清理上一周期的 `usage_slices`、`usage_hourly` 和过期 `quota_snapshots`，但会保留重置前最近 1 条基线快照，确保新周期个人额度从 0% 起算。无法识别重置周期时仅以 5000 条快照作为极端兜底，并跳过 60 秒内内容完全相同的重复快照。
+- “本重置周期”（current_week）的用量、会话和时间线按 Gemini 每周额度的重置时间划分；Claude / GPT 每周额度的个人分摊按其自身的重置窗口单独计算；周期清理以所有每周额度中最早的窗口起点为界，避免 Gemini 重置时删掉 Claude 窗口内的数据。
+- 服务器自动清理周期边界之前的 `usage_slices`、`usage_hourly` 和过期 `quota_snapshots`，但会保留边界前最近 1 条基线快照，确保新周期个人额度从 0% 起算。无法识别重置周期时仅以 5000 条快照作为极端兜底，并跳过 60 秒内内容完全相同的重复快照。

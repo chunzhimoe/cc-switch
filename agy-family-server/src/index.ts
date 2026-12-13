@@ -125,6 +125,15 @@ interface QuotaTierInput {
   resetsAt: string | null;
 }
 
+interface UsageShareRow {
+  memberId: string;
+  memberName: string;
+  model: string;
+  cost: number;
+  tokens: number;
+  lastSeenAt: number;
+}
+
 interface FamilyTotals {
   requestCount: number;
   inputTokens: number;
@@ -1012,8 +1021,65 @@ function weeklyWindowForTier(
   return { windowStart: windowEnd - 7 * 86400, windowEnd };
 }
 
+function isThirdPartyTier(tierName: string): boolean {
+  return /third_party|claude|gpt/.test(tierName);
+}
+
 function tierBucket(tierName: string): "gemini" | "third_party" {
-  return tierName.includes("third_party") ? "third_party" : "gemini";
+  return isThirdPartyTier(tierName) ? "third_party" : "gemini";
+}
+
+function primaryStatsWindow(
+  tiers: QuotaTierInput[],
+): { windowStart: number; windowEnd: number } | null {
+  const windows = tiers
+    .filter((tier) => tier.name.endsWith("_weekly"))
+    .map((tier) => ({ tier, window: weeklyWindowForTier(tier) }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        tier: QuotaTierInput;
+        window: { windowStart: number; windowEnd: number };
+      } => entry.window !== null,
+    );
+  const geminiPrimary = windows.find(
+    (entry) => entry.tier.name === "agy_gemini_weekly",
+  );
+  if (geminiPrimary) return geminiPrimary.window;
+  const byWindowStart = (
+    left: {
+      window: { windowStart: number; windowEnd: number };
+    },
+    right: {
+      window: { windowStart: number; windowEnd: number };
+    },
+  ) => left.window.windowStart - right.window.windowStart;
+  const geminiWindows = windows
+    .filter((entry) => tierBucket(entry.tier.name) === "gemini")
+    .sort(byWindowStart);
+  if (geminiWindows.length > 0) return geminiWindows[0].window;
+  const sortedWindows = windows.slice().sort(byWindowStart);
+  return sortedWindows.length > 0 ? sortedWindows[0].window : null;
+}
+
+function shareRowsForTierWindow(
+  rows: UsageShareRow[],
+  tierName: string,
+  windowStart: number,
+  windowEnd: number,
+): UsageShareRow[] {
+  const rowsInWindow = rows.filter(
+    (row) => row.lastSeenAt >= windowStart && row.lastSeenAt < windowEnd,
+  );
+  const bucket = tierBucket(tierName);
+  const bucketRows = rowsInWindow.filter(
+    (row) => modelBucket(row.model) === bucket,
+  );
+  const unknownRows = rowsInWindow.filter(
+    (row) => modelBucket(row.model) === "unknown",
+  );
+  return bucketRows.length > 0 ? bucketRows : unknownRows;
 }
 
 function modelBucket(model: string): "gemini" | "third_party" | "unknown" {
@@ -1578,21 +1644,10 @@ async function buildSummary(
   let windowEnd: number | null = null;
   let useHourlyRange = false;
   if (range === "current_week") {
-    const windows = (latestQuota?.tiers || [])
-      .filter((tier) => tier.name.endsWith("_weekly"))
-      .map((tier) => ({ tier, window: weeklyWindowForTier(tier) }))
-      .filter(
-        (
-          entry,
-        ): entry is {
-          tier: QuotaTierInput;
-          window: { windowStart: number; windowEnd: number };
-        } => entry.window !== null,
-      )
-      .sort((a, b) => a.window.windowStart - b.window.windowStart);
-    if (windows.length > 0) {
-      windowStart = windows[0].window.windowStart;
-      windowEnd = windows[0].window.windowEnd;
+    const primaryWindow = primaryStatsWindow(latestQuota?.tiers || []);
+    if (primaryWindow) {
+      windowStart = primaryWindow.windowStart;
+      windowEnd = primaryWindow.windowEnd;
       minLastSeenAt = windowStart;
       minDateUtc = null;
     } else {
@@ -1798,7 +1853,7 @@ async function buildSummary(
       weeklyParams.unshift(effectiveAccountKey);
     }
     const weeklyRows = await env.DB.prepare(
-      `SELECT member_id, model, total_cost_usd,
+      `SELECT member_id, member_name, model, total_cost_usd,
          input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens AS tokens,
          last_seen_at
        FROM usage_slices
@@ -1806,17 +1861,22 @@ async function buildSummary(
     )
       .bind(...weeklyParams)
       .all<Record<string, unknown>>();
-    const rows = (weeklyRows.results || []).map((row) => ({
-      memberId: resolveMemberIdentity(
-        String(row.member_id || ""),
-        String(row.member_id || ""),
+    const rows: UsageShareRow[] = (weeklyRows.results || []).map((row) => {
+      const rawMemberId = String(row.member_id || "");
+      const resolved = resolveMemberIdentity(
+        rawMemberId,
+        String(row.member_name || rawMemberId),
         mergeMap,
-      ).memberId,
-      model: String(row.model || "unknown"),
-      cost: numberValue(row.total_cost_usd),
-      tokens: numberValue(row.tokens),
-      lastSeenAt: numberValue(row.last_seen_at),
-    }));
+      );
+      return {
+        memberId: resolved.memberId,
+        memberName: resolved.memberName,
+        model: String(row.model || "unknown"),
+        cost: numberValue(row.total_cost_usd),
+        tokens: numberValue(row.tokens),
+        lastSeenAt: numberValue(row.last_seen_at),
+      };
+    });
 
     const earliestParams: string[] = [];
     let earliestClause = "";
@@ -1856,23 +1916,35 @@ async function buildSummary(
       earliestSnapshotForOverview = earliestSnapshot;
     }
 
+    const tierShares = tierWindows.map(
+      ({ tier, windowStart: tierWindowStart, windowEnd: tierWindowEnd }) => ({
+        tier,
+        windowStart: tierWindowStart,
+        windowEnd: tierWindowEnd,
+        shareRows: shareRowsForTierWindow(
+          rows,
+          tier.name,
+          tierWindowStart,
+          tierWindowEnd,
+        ),
+      }),
+    );
+    if (range === "current_week") {
+      const shellIds = new Set(members.map((member) => member.memberId));
+      for (const { shareRows } of tierShares) {
+        for (const row of shareRows) {
+          if (shellIds.has(row.memberId)) continue;
+          shellIds.add(row.memberId);
+          members.push(createSummaryMemberShell(row.memberId, row.memberName));
+        }
+      }
+    }
+
     for (const {
       tier,
       windowStart: tierWindowStart,
-      windowEnd: tierWindowEnd,
-    } of tierWindows) {
-      const rowsInWindow = rows.filter(
-        (row) =>
-          row.lastSeenAt >= tierWindowStart && row.lastSeenAt < tierWindowEnd,
-      );
-      const bucket = tierBucket(tier.name);
-      const bucketRows = rowsInWindow.filter(
-        (row) => modelBucket(row.model) === bucket,
-      );
-      const unknownRows = rowsInWindow.filter(
-        (row) => modelBucket(row.model) === "unknown",
-      );
-      const shareRows = bucketRows.length > 0 ? bucketRows : unknownRows;
+      shareRows,
+    } of tierShares) {
       const totalCost = shareRows.reduce((sum, row) => sum + row.cost, 0);
       const totalTokens = shareRows.reduce((sum, row) => sum + row.tokens, 0);
       for (const member of members) {
@@ -2573,12 +2645,12 @@ const HTML = `<!doctype html>
       var mine = data.myUsage;
       var overview = data.ultraOverview || {};
       var tiers = overview.cycleTiers || [];
-      var gemini = tiers.filter(function(tier) { return tier.tierName.indexOf("third_party") < 0; })[0];
-      var third = tiers.filter(function(tier) { return tier.tierName.indexOf("third_party") >= 0; })[0];
+      var gemini = tiers.filter(function(tier) { return !/third_party|claude|gpt/.test(tier.tierName); })[0];
+      var third = tiers.filter(function(tier) { return /third_party|claude|gpt/.test(tier.tierName); })[0];
       container.appendChild(card("Ultra 周期总费用", fmtCost(total.totalCostUsd), fmtInt(total.requestCount) + " 次请求 · " + fmtInt(overview.activeMemberCount || (data.members || []).length) + " 位活跃成员"));
       container.appendChild(card("Ultra 周期总 Token", fmtInt(total.totalTokens), "输入 " + fmtInt(total.inputTokens) + " · 输出 " + fmtInt(total.outputTokens)));
-      container.appendChild(card("Gemini 每周 Ultra 总览", gemini ? "已用 " + fmtPct(gemini.accountUsedPct) + " / 剩 " + fmtPct(gemini.remainingPct) : "—", gemini ? "接入前基线 " + fmtPct(gemini.baselineUsedPct) + " · 本周期净增 " + fmtPct(gemini.trackedUsedPct) : "等待配额上报"));
-      container.appendChild(card("Claude / GPT 每周 Ultra 总览", third ? "已用 " + fmtPct(third.accountUsedPct) + " / 剩 " + fmtPct(third.remainingPct) : (mine ? fmtPct(mine.maxWeeklyQuotaUsedPct) : "—"), third ? "接入前基线 " + fmtPct(third.baselineUsedPct) + " · 本周期净增 " + fmtPct(third.trackedUsedPct) : (mine ? "我的费用 " + fmtCost(mine.totalCostUsd) + " · 占比 " + fmtPct(mine.costSharePct) : "等待配额上报")));
+      container.appendChild(card("Gemini 每周 Ultra 总览", gemini ? "已用 " + fmtPct(gemini.accountUsedPct) + " / 剩 " + fmtPct(gemini.remainingPct) : "—", gemini ? "接入前基线 " + fmtPct(gemini.baselineUsedPct) + " · 本周期净增 " + fmtPct(gemini.trackedUsedPct) + " · " + resetCountdown(gemini.resetsAt) : "等待配额上报"));
+      container.appendChild(card("Claude / GPT 每周 Ultra 总览", third ? "已用 " + fmtPct(third.accountUsedPct) + " / 剩 " + fmtPct(third.remainingPct) : (mine ? fmtPct(mine.maxWeeklyQuotaUsedPct) : "—"), third ? "接入前基线 " + fmtPct(third.baselineUsedPct) + " · 本周期净增 " + fmtPct(third.trackedUsedPct) + " · " + resetCountdown(third.resetsAt) : (mine ? "我的费用 " + fmtCost(mine.totalCostUsd) + " · 占比 " + fmtPct(mine.costSharePct) : "等待配额上报")));
     }
     function tdNumeric(text) {
       var td = el("td", "numeric", text);
@@ -2719,7 +2791,7 @@ const HTML = `<!doctype html>
         }
         if (member.weeklyQuotaTiers && member.weeklyQuotaTiers.length > 0) {
           var detail = member.weeklyQuotaTiers.map(function(tier) {
-            return (tier.tierName.indexOf("third_party") >= 0 ? "3P" : "Gemini") + " " + fmtPct(tier.memberUsedPct);
+            return (/third_party|claude|gpt/.test(tier.tierName) ? "3P" : "Gemini") + " " + fmtPct(tier.memberUsedPct);
           }).join(" · ");
           var sub = el("div", "subtle", detail);
           sub.style.fontSize = "11px";
@@ -2862,7 +2934,7 @@ const HTML = `<!doctype html>
         });
       }
       var baselineNote = baselineTier ? "（本周期接入前已用 " + fmtPct(baselineTier.baselineUsedPct) + "，个人额度仅按接入后新增 " + fmtPct(baselineTier.trackedUsedPct) + " 分摊；下个重置周期起从 0% 起算）" : "";
-      var windowLabel = data.range === "current_week" ? "当前周窗口：" : "查询时段：";
+      var windowLabel = data.range === "current_week" ? "当前 Gemini 周窗口：" : "查询时段：";
       var quotaDeltaText = "";
       if (data.rangeQuotaDelta && data.rangeQuotaDelta.length > 0) {
         quotaDeltaText = " · 时段配额变化：" + data.rangeQuotaDelta.map(function(tier) {
