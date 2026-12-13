@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-13 家庭组额度池分开统计与周期清零](./2026-12-13_家庭组额度池分开统计与周期清零.md) — Gemini 与 Claude / GPT 额度分池记录（客户端按池拆分会话与额度增量、服务端分池汇总），重置时间一过按周期清零，仪表盘与应用内成员颜色唯一；版本 4.0.57。
 - [2026-12-13 家庭组服务按 Gemini 重置周期统计](./2026-12-13_家庭组服务按Gemini重置周期统计.md) — `current_week` 改按 Gemini 每周重置窗口统计，Claude / GPT 周额度分摊仍按自身窗口计算；已部署到 Fly。
 - [2026-12-12 v4.0.56 发布](./2026-12-12_v4.0.56发布.md) — 发布 BYOK 内置 JSON 编辑与保存冲突保护；恢复仅 Windows/Linux x64/arm64 的 tag 触发 Actions 发布，无 macOS Release 任务。
 - [2026-12-11 BYOK 内置编辑与本地打包](./2026-12-11_BYOK内置编辑与本地打包.md) — Windsurf Devin Fusion BYOK 支持带 revision 冲突保护的内置 JSON 编辑与修改前备份；发布改为本地 Windows/Linux 打包脚本，移除过时 release workflow。

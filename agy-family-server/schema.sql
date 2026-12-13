@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS usage_slices (
   device_name TEXT NOT NULL DEFAULT '',
   date_utc TEXT NOT NULL,
   session_id TEXT NOT NULL,
+  slice_part TEXT NOT NULL DEFAULT '',
   model TEXT NOT NULL DEFAULT 'unknown',
   request_count INTEGER NOT NULL DEFAULT 0,
   input_tokens INTEGER NOT NULL DEFAULT 0,
@@ -19,7 +20,7 @@ CREATE TABLE IF NOT EXISTS usage_slices (
   first_seen_at INTEGER NOT NULL DEFAULT 0,
   last_seen_at INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (member_id, account_key, date_utc, session_id)
+  PRIMARY KEY (member_id, account_key, date_utc, session_id, slice_part)
 );
 CREATE INDEX IF NOT EXISTS idx_usage_slices_account_date ON usage_slices(account_key, date_utc);
 CREATE INDEX IF NOT EXISTS idx_usage_slices_member ON usage_slices(account_key, member_id, last_seen_at DESC);
@@ -52,6 +53,7 @@ CREATE TABLE IF NOT EXISTS usage_hourly (
   total_cost_usd REAL NOT NULL DEFAULT 0,
   session_count INTEGER NOT NULL DEFAULT 0,
   models_json TEXT NOT NULL DEFAULT '[]',
+  bucket_usage_json TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (member_id, account_key, device_id, bucket_start)
 );

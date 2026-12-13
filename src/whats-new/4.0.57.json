@@ -1,0 +1,26 @@
+{
+  "version": "4.0.57",
+  "items": [
+    {
+      "type": "fix",
+      "zh": "家庭组用量分开记录 Gemini 与 Claude/GPT 额度",
+      "zh-TW": "家庭組用量分開記錄 Gemini 與 Claude/GPT 額度",
+      "en": "Family usage now tracks Gemini and Claude/GPT quota separately",
+      "ja": "ファミリー使用量で Gemini と Claude/GPT の枠を分けて記録"
+    },
+    {
+      "type": "fix",
+      "zh": "额度统计按各自重置周期清零，不再混入上一周期",
+      "zh-TW": "額度統計依各自重置週期歸零，不再混入上一週期",
+      "en": "Quota stats reset on each pool's own cycle instead of leaking into the next",
+      "ja": "使用枠の集計が各リセット周期でゼロに戻り、前の周期が混ざらない"
+    },
+    {
+      "type": "improve",
+      "zh": "家庭组时间线每位成员使用不同颜色",
+      "zh-TW": "家庭組時間軸每位成員使用不同顏色",
+      "en": "Each family member gets a distinct color in the timeline",
+      "ja": "ファミリーのタイムラインでメンバーごとに異なる色を表示"
+    }
+  ]
+}

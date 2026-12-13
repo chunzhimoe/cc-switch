@@ -81,6 +81,59 @@ function migrateSqliteSchema(database) {
       throw error;
     }
   }
+  if (tableExists(database, "usage_hourly") && !hasColumn(database, "usage_hourly", "bucket_usage_json")) {
+    database.exec("ALTER TABLE usage_hourly ADD COLUMN bucket_usage_json TEXT NOT NULL DEFAULT '{}';");
+  }
+  // Sessions are split per quota pool / reset cycle, so slice_part joins the primary key.
+  // Existing rows keep slice_part = '' (legacy, one row per session and day).
+  if (tableExists(database, "usage_slices") && !hasColumn(database, "usage_slices", "slice_part")) {
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      database.exec(`CREATE TABLE usage_slices_v2 (
+        member_id TEXT NOT NULL,
+        member_name TEXT NOT NULL,
+        account_key TEXT NOT NULL,
+        device_id TEXT NOT NULL DEFAULT 'default',
+        device_name TEXT NOT NULL DEFAULT '',
+        date_utc TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        slice_part TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL DEFAULT 'unknown',
+        request_count INTEGER NOT NULL DEFAULT 0,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
+        total_cost_usd REAL NOT NULL DEFAULT 0,
+        quota_delta_5h_pct REAL NOT NULL DEFAULT 0,
+        quota_delta_weekly_pct REAL NOT NULL DEFAULT 0,
+        quota_deltas_json TEXT NOT NULL DEFAULT '{}',
+        first_seen_at INTEGER NOT NULL DEFAULT 0,
+        last_seen_at INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (member_id, account_key, date_utc, session_id, slice_part)
+      );`);
+      database.exec(`INSERT INTO usage_slices_v2 (
+        member_id, member_name, account_key, device_id, device_name, date_utc, session_id, slice_part,
+        model, request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+        total_cost_usd, quota_delta_5h_pct, quota_delta_weekly_pct, quota_deltas_json,
+        first_seen_at, last_seen_at, updated_at
+      )
+      SELECT member_id, member_name, account_key, device_id, device_name, date_utc, session_id, '',
+        model, request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+        total_cost_usd, quota_delta_5h_pct, quota_delta_weekly_pct, quota_deltas_json,
+        first_seen_at, last_seen_at, updated_at
+      FROM usage_slices;`);
+      database.exec("DROP TABLE usage_slices;");
+      database.exec("ALTER TABLE usage_slices_v2 RENAME TO usage_slices;");
+      database.exec("COMMIT");
+    } catch (error) {
+      try {
+        database.exec("ROLLBACK");
+      } catch {}
+      throw error;
+    }
+  }
 }
 
 migrateSqliteSchema(db);

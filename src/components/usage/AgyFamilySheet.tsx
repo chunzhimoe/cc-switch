@@ -37,8 +37,10 @@ import { agyFamilyApi, settingsApi } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import {
+  agyFamilyMemberColors,
   agyFamilyTierLabel,
   formatCompactNumber,
+  isAgyThirdPartyTier,
   formatUnixDateTime,
   formatUsd,
 } from "./agyFamilyFormat";
@@ -79,23 +81,6 @@ function hourRangeLabel(start: number, end: number): string {
   const right = new Date(end * 1000);
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${pad(left.getMonth() + 1)}-${pad(left.getDate())} ${pad(left.getHours())}:00–${pad(right.getHours())}:00`;
-}
-
-const TIMELINE_COLORS = [
-  "#5268dc",
-  "#18a058",
-  "#d99000",
-  "#d64545",
-  "#8b5cf6",
-  "#0891b2",
-  "#db2777",
-  "#64748b",
-];
-
-function timelineColor(memberId: string, index: number): string {
-  let hash = 0;
-  for (const ch of memberId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return TIMELINE_COLORS[(hash + index) % TIMELINE_COLORS.length];
 }
 
 interface AgyFamilySheetProps {
@@ -692,6 +677,10 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                                   ),
                                 ),
                               );
+                              const memberColors =
+                                agyFamilyMemberColors(memberIds);
+                              const timelineColor = (memberId: string) =>
+                                memberColors.get(memberId) ?? "currentColor";
                               const maxCost = Math.max(
                                 0,
                                 ...buckets.map((bucket) => bucket.totalCostUsd),
@@ -699,12 +688,12 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                               return (
                                 <>
                                   <div className="mb-2 flex flex-wrap gap-1.5">
-                                    {memberIds.map((id, index) => (
+                                    {memberIds.map((id) => (
                                       <span
                                         key={id}
                                         className="rounded-full bg-subtle px-2 py-0.5 text-caption"
                                         style={{
-                                          color: timelineColor(id, index),
+                                          color: timelineColor(id),
                                         }}
                                       >
                                         ● {id}
@@ -761,9 +750,6 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                                                   width: `${Math.max(2, (member.totalCostUsd / total) * 100)}%`,
                                                   background: timelineColor(
                                                     member.memberId,
-                                                    memberIds.indexOf(
-                                                      member.memberId,
-                                                    ),
                                                   ),
                                                 }}
                                               />
@@ -777,9 +763,6 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                                                 style={{
                                                   color: timelineColor(
                                                     member.memberId,
-                                                    memberIds.indexOf(
-                                                      member.memberId,
-                                                    ),
                                                   ),
                                                 }}
                                               >
@@ -912,7 +895,7 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                                         {member.weeklyQuotaTiers
                                           .map(
                                             (tier) =>
-                                              `${tier.tierName.includes("third_party") ? "3P" : "Gemini"} ${tier.memberUsedPct.toFixed(1)}%`,
+                                              `${isAgyThirdPartyTier(tier.tierName) ? "Claude/GPT" : "Gemini"} ${tier.memberUsedPct.toFixed(1)}%`,
                                           )
                                           .join(" · ")}
                                       </div>

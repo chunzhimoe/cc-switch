@@ -8,7 +8,7 @@ use crate::error::AppError;
 use crate::services::{agy_account, subscription::SubscriptionQuota};
 use rusqlite::params;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
@@ -172,11 +172,87 @@ pub struct AgyFamilyQuotaState {
     pub last_quota_sample_at: Option<i64>,
 }
 
+/// Antigravity bills Gemini models and Claude/GPT models against separate quota pools.
+pub(crate) const BUCKET_GEMINI: &str = "gemini";
+pub(crate) const BUCKET_THIRD_PARTY: &str = "third_party";
+pub(crate) const BUCKET_UNKNOWN: &str = "unknown";
+const PRE_CYCLE_SUFFIX: &str = ":pre";
+
+/// Quota pool a model draws from. Names that identify neither pool stay `unknown` so they
+/// are never silently charged to Gemini or Claude/GPT.
+pub(crate) fn model_bucket(model: &str) -> &'static str {
+    let model = model.trim().to_ascii_lowercase();
+    if model.is_empty() || model == "unknown" {
+        return BUCKET_UNKNOWN;
+    }
+    const THIRD_PARTY: [&str; 7] = [
+        "claude",
+        "gpt",
+        "sonnet",
+        "opus",
+        "haiku",
+        "anthropic",
+        "openai",
+    ];
+    if THIRD_PARTY.iter().any(|keyword| model.contains(keyword)) {
+        return BUCKET_THIRD_PARTY;
+    }
+    if model.contains("gemini") || model.contains("orchestrator") {
+        return BUCKET_GEMINI;
+    }
+    BUCKET_UNKNOWN
+}
+
+/// Quota pool a subscription tier belongs to (`agy_third_party_*`, `agy_claude_gpt_*`, else Gemini).
+pub(crate) fn tier_bucket(tier_name: &str) -> &'static str {
+    let tier_name = tier_name.to_ascii_lowercase();
+    if tier_name.contains("third_party")
+        || tier_name.contains("claude")
+        || tier_name.contains("gpt")
+    {
+        BUCKET_THIRD_PARTY
+    } else {
+        BUCKET_GEMINI
+    }
+}
+
+fn parse_reset_secs(raw: &str) -> Option<i64> {
+    chrono::DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|value| value.timestamp())
+}
+
+/// Whether a tier sample still belongs to the quota window of the previous sample.
+/// `None -> Some` is the first use of a fresh window, not a reset. `Some -> None` only counts as
+/// a reset when the pool is back at ~0%; otherwise it is a transient missing reset time.
+fn quota_window_changed(
+    previous: &TierBaseline,
+    resets_at: Option<&str>,
+    utilization: f64,
+) -> bool {
+    match (previous.resets_at.as_deref(), resets_at) {
+        (Some(old), Some(new)) => {
+            if old == new {
+                return false;
+            }
+            match (parse_reset_secs(old), parse_reset_secs(new)) {
+                (Some(old), Some(new)) => (new - old).abs() >= 3600,
+                _ => true,
+            }
+        }
+        (Some(_), None) => utilization < 0.01,
+        (None, _) => false,
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FamilyUsageSlice {
     pub date_utc: String,
     pub session_id: String,
+    /// `gemini` / `third_party` / `unknown`, with `:pre` for the part of a session that ran
+    /// before the pool's latest weekly reset. Lets one session report separate rows per pool and cycle.
+    pub slice_part: String,
     pub model: String,
     pub request_count: u64,
     pub input_tokens: u64,
@@ -203,6 +279,16 @@ pub struct FamilyHourlyBucket {
     pub total_cost_usd: f64,
     pub session_count: u64,
     pub models: Vec<String>,
+    /// Per quota pool split of this hour (`gemini` / `third_party` / `unknown`).
+    pub bucket_usage: BTreeMap<String, FamilyBucketUsage>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FamilyBucketUsage {
+    pub request_count: u64,
+    pub total_tokens: u64,
+    pub total_cost_usd: f64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -610,9 +696,31 @@ fn session_delta_key(account_key: &str, date_utc: &str, session_id: &str) -> Str
     format!("{account_key}\u{1f}{date_utc}\u{1f}{session_id}")
 }
 
+/// Gains are tracked per session and quota pool so a pool's quota delta only goes to sessions
+/// that actually used models from that pool.
+fn session_token_key(session_id: &str, bucket: &str) -> String {
+    format!("{session_id}\u{1f}{bucket}")
+}
+
+fn split_session_token_key(key: &str) -> (&str, &str) {
+    key.rsplit_once('\u{1f}').unwrap_or((key, BUCKET_UNKNOWN))
+}
+
+fn slice_report_key(account_key: &str, slice: &FamilyUsageSlice) -> String {
+    if slice.slice_part.is_empty() {
+        session_delta_key(account_key, &slice.date_utc, &slice.session_id)
+    } else {
+        session_delta_key(
+            account_key,
+            &slice.date_utc,
+            &format!("{}\u{1f}{}", slice.session_id, slice.slice_part),
+        )
+    }
+}
+
 fn slice_fingerprint(slice: &FamilyUsageSlice) -> String {
     format!(
-        "{}|{}|{}|{}|{}|{:.6}|{:.2}|{:.2}|{}",
+        "{}|{}|{}|{}|{}|{:.6}|{:.2}|{:.2}|{}|{}",
         slice.request_count,
         slice.input_tokens,
         slice.output_tokens,
@@ -622,6 +730,7 @@ fn slice_fingerprint(slice: &FamilyUsageSlice) -> String {
         slice.quota_delta_5h_pct,
         slice.quota_delta_weekly_pct,
         slice.model,
+        slice.slice_part,
     )
 }
 
@@ -633,7 +742,7 @@ fn filter_changed_slices(
     slices
         .into_iter()
         .filter(|slice| {
-            let key = session_delta_key(account_key, &slice.date_utc, &slice.session_id);
+            let key = slice_report_key(account_key, slice);
             last_reported
                 .get(&key)
                 .is_none_or(|previous| previous != &slice_fingerprint(slice))
@@ -671,8 +780,19 @@ fn hourly_key(account_key: &str, bucket_start: i64) -> String {
 }
 
 fn hourly_fingerprint(bucket: &FamilyHourlyBucket) -> String {
+    let split = bucket
+        .bucket_usage
+        .iter()
+        .map(|(name, usage)| {
+            format!(
+                "{name}:{}:{}:{:.6}",
+                usage.request_count, usage.total_tokens, usage.total_cost_usd
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(";");
     format!(
-        "{}|{}|{}|{}|{}|{:.6}|{}|{}",
+        "{}|{}|{}|{}|{}|{:.6}|{}|{}|{}",
         bucket.request_count,
         bucket.input_tokens,
         bucket.output_tokens,
@@ -681,6 +801,7 @@ fn hourly_fingerprint(bucket: &FamilyHourlyBucket) -> String {
         bucket.total_cost_usd,
         bucket.session_count,
         bucket.models.join(","),
+        split,
     )
 }
 
@@ -736,6 +857,28 @@ fn summarize_session_deltas(map: &HashMap<String, f64>) -> (f64, f64) {
     (sum_for("_five_hour"), sum_for("_weekly"))
 }
 
+/// A pool reset makes every delta already attributed to that tier part of the previous cycle.
+fn clear_tier_deltas(state: &mut AgyFamilyQuotaState, account_key: &str, tier_name: &str) {
+    let prefix = format!("{account_key}\u{1f}");
+    state.session_quota_deltas.retain(|key, deltas| {
+        if key.starts_with(&prefix) {
+            deltas.remove(tier_name);
+        }
+        !deltas.is_empty()
+    });
+}
+
+/// Drops per-session quota deltas older than the reporting lookback so local state stays bounded.
+fn prune_session_quota_deltas(state: &mut AgyFamilyQuotaState, now_secs: i64) {
+    let oldest_date = utc_date_secs(now_secs - LOOKBACK_DAYS * 86400);
+    state.session_quota_deltas.retain(|key, _| {
+        key.split('\u{1f}')
+            .nth(1)
+            .is_none_or(|date| date >= oldest_date.as_str())
+    });
+}
+
+/// `current_session_tokens` is keyed by [`session_token_key`] (session + quota pool).
 pub fn attribute_quota_delta(
     state: &mut AgyFamilyQuotaState,
     account_key: &str,
@@ -744,9 +887,9 @@ pub fn attribute_quota_delta(
     quota: &SubscriptionQuota,
     now_secs: i64,
 ) {
-    let mut gains = HashMap::new();
-    for (session_id, current) in current_session_tokens {
-        let seen_key = session_seen_key(account_key, session_id);
+    let mut gains: HashMap<String, u64> = HashMap::new();
+    for (token_key, current) in current_session_tokens {
+        let seen_key = session_seen_key(account_key, token_key);
         let previous = state
             .session_tokens_seen
             .get(&seen_key)
@@ -755,48 +898,82 @@ pub fn attribute_quota_delta(
         let gain = current.saturating_sub(previous);
         state.session_tokens_seen.insert(seen_key, *current);
         if gain > 0 {
-            gains.insert(session_id.clone(), gain);
+            gains.insert(token_key.clone(), gain);
         }
     }
-    let total_gain = gains.values().sum::<u64>();
-    let baselines = state.baselines.entry(account_key.to_string()).or_default();
     for tier in &quota.tiers {
-        let previous = baselines.get(&tier.name);
-        let delta = if let Some(previous) = previous {
-            if previous.resets_at == tier.resets_at {
-                (tier.utilization - previous.utilization).max(0.0)
-            } else if total_gain > 0 {
-                tier.utilization.max(0.0)
-            } else {
-                0.0
-            }
-        } else {
-            0.0
+        let previous = state
+            .baselines
+            .get(account_key)
+            .and_then(|baselines| baselines.get(&tier.name))
+            .cloned();
+        let window_changed = previous.as_ref().is_some_and(|previous| {
+            quota_window_changed(previous, tier.resets_at.as_deref(), tier.utilization)
+        });
+        if window_changed {
+            clear_tier_deltas(state, account_key, &tier.name);
+        }
+        let delta = match &previous {
+            Some(previous) if !window_changed => (tier.utilization - previous.utilization).max(0.0),
+            Some(_) => tier.utilization.max(0.0),
+            None => 0.0,
         };
-        if delta > 0.0 && total_gain > 0 {
-            for (session_id, gain) in &gains {
-                let share = delta * (*gain as f64 / total_gain as f64);
-                if share <= 0.0 {
-                    continue;
+        if delta > 0.0 {
+            let bucket = tier_bucket(&tier.name);
+            let pick = |wanted: &str| {
+                gains
+                    .iter()
+                    .filter(|(key, _)| split_session_token_key(key).1 == wanted)
+                    .map(|(key, gain)| (split_session_token_key(key).0.to_string(), *gain))
+                    .collect::<Vec<_>>()
+            };
+            // Only sessions on the same pool consume it; unclassified models are the fallback.
+            // Gains on the other pool never absorb this delta.
+            let mut targets = pick(bucket);
+            if targets.is_empty() {
+                targets = pick(BUCKET_UNKNOWN);
+            }
+            let total_gain = targets.iter().map(|(_, gain)| gain).sum::<u64>();
+            if total_gain > 0 {
+                for (session_id, gain) in targets {
+                    let share = delta * (gain as f64 / total_gain as f64);
+                    if share <= 0.0 {
+                        continue;
+                    }
+                    state
+                        .session_quota_deltas
+                        .entry(session_delta_key(account_key, date_utc, &session_id))
+                        .or_default()
+                        .entry(tier.name.clone())
+                        .and_modify(|value| *value += share)
+                        .or_insert(share);
                 }
-                state
-                    .session_quota_deltas
-                    .entry(session_delta_key(account_key, date_utc, session_id))
-                    .or_default()
-                    .entry(tier.name.clone())
-                    .and_modify(|value| *value += share)
-                    .or_insert(share);
             }
         }
-        baselines.insert(
-            tier.name.clone(),
-            TierBaseline {
-                utilization: tier.utilization,
-                resets_at: tier.resets_at.clone(),
-                sampled_at: now_secs,
-            },
-        );
+        // A transient missing reset time must not erase the known window.
+        let resets_at = if window_changed {
+            tier.resets_at.clone()
+        } else {
+            tier.resets_at.clone().or_else(|| {
+                previous
+                    .as_ref()
+                    .and_then(|previous| previous.resets_at.clone())
+            })
+        };
+        state
+            .baselines
+            .entry(account_key.to_string())
+            .or_default()
+            .insert(
+                tier.name.clone(),
+                TierBaseline {
+                    utilization: tier.utilization,
+                    resets_at,
+                    sampled_at: now_secs,
+                },
+            );
     }
+    prune_session_quota_deltas(state, now_secs);
 }
 
 fn total_tokens_sql() -> String {
@@ -814,23 +991,69 @@ fn collect_current_session_tokens(
     let conn = lock_conn!(db.conn);
     let mut stmt = conn.prepare(&format!(
         "SELECT COALESCE(NULLIF(l.session_id, ''), l.request_id) AS session_id,
+                COALESCE(NULLIF(l.model, ''), 'unknown') AS model,
                 COALESCE(SUM({total}), 0) AS total_tokens
          FROM proxy_request_logs l
          WHERE l.app_type = 'agy' AND l.provider_id = ?1 AND l.created_at >= ?2
-         GROUP BY session_id"
+         GROUP BY session_id, model"
     ))?;
     let rows = stmt.query_map(params![provider_id, cutoff], |row| {
         Ok((
             row.get::<_, String>(0)?,
-            row.get::<_, i64>(1)?.max(0) as u64,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(2)?.max(0) as u64,
         ))
     })?;
     let mut result = HashMap::new();
     for row in rows {
-        let (session, tokens) = row?;
-        result.insert(session, tokens);
+        let (session, model, tokens) = row?;
+        *result
+            .entry(session_token_key(&session, model_bucket(&model)))
+            .or_insert(0) += tokens;
     }
     Ok(result)
+}
+
+/// Start of the current weekly cycle of a pool, from the latest quota sample: the window opens
+/// seven days before its reset; once the reset time has passed, the new cycle starts at it.
+fn pool_cycle_start(
+    state: &AgyFamilyQuotaState,
+    account_key: &str,
+    bucket: &str,
+    now: i64,
+) -> Option<i64> {
+    let baselines = state.baselines.get(account_key)?;
+    let starts = baselines
+        .iter()
+        .filter(|(name, _)| name.ends_with("_weekly") && tier_bucket(name) == bucket)
+        .filter_map(|(name, baseline)| {
+            let reset = parse_reset_secs(baseline.resets_at.as_deref()?)?;
+            let start = if reset > now {
+                reset - 7 * 86400
+            } else {
+                reset
+            };
+            Some((name.as_str(), start))
+        })
+        .collect::<Vec<_>>();
+    starts
+        .iter()
+        .find(|(name, _)| *name == "agy_gemini_weekly")
+        .or_else(|| starts.iter().max_by_key(|(_, start)| *start))
+        .map(|(_, start)| *start)
+}
+
+#[derive(Default)]
+struct SlicePartAccumulator {
+    request_count: u64,
+    input_tokens: u64,
+    output_tokens: u64,
+    cache_read_tokens: u64,
+    cache_creation_tokens: u64,
+    total_cost_usd: f64,
+    first_seen_at: i64,
+    last_seen_at: i64,
+    model_requests: BTreeMap<String, u64>,
 }
 
 pub fn collect_account_slices(
@@ -840,58 +1063,158 @@ pub fn collect_account_slices(
     lookback_days: i64,
 ) -> Result<Vec<FamilyUsageSlice>, AppError> {
     let provider_id = agy_account::agy_account_provider_id(account_key);
-    let cutoff = now_secs() - lookback_days * 86400;
+    let now = now_secs();
+    let cutoff = now - lookback_days * 86400;
+    let gemini_start = pool_cycle_start(state, account_key, BUCKET_GEMINI, now).unwrap_or(i64::MIN);
+    let third_party_start =
+        pool_cycle_start(state, account_key, BUCKET_THIRD_PARTY, now).unwrap_or(i64::MIN);
     let fresh = crate::services::sql_helpers::fresh_input_sql("l");
-    let conn = lock_conn!(db.conn);
-    let mut stmt = conn.prepare(&format!(
-        "SELECT strftime('%Y-%m-%d', l.created_at, 'unixepoch') AS date_utc,
-                COALESCE(NULLIF(l.session_id, ''), l.request_id) AS session_id,
-                COALESCE(MAX(l.model), 'unknown') AS model,
-                COUNT(*) AS request_count,
-                COALESCE(SUM({fresh}), 0) AS input_tokens,
-                COALESCE(SUM(l.output_tokens), 0) AS output_tokens,
-                COALESCE(SUM(l.cache_read_tokens), 0) AS cache_read_tokens,
-                COALESCE(SUM(l.cache_creation_tokens), 0) AS cache_creation_tokens,
-                COALESCE(SUM(CAST(l.total_cost_usd AS REAL)), 0.0) AS total_cost_usd,
-                MIN(l.created_at) AS first_seen_at,
-                MAX(l.created_at) AS last_seen_at
-         FROM proxy_request_logs l
-         WHERE l.app_type = 'agy' AND l.provider_id = ?1 AND l.created_at >= ?2
-         GROUP BY date_utc, session_id
-         ORDER BY last_seen_at DESC
-         LIMIT {MAX_SLICES_PER_ACCOUNT}"
-    ))?;
-    let rows = stmt.query_map(params![provider_id, cutoff], |row| {
-        let date_utc: String = row.get(0)?;
-        let session_id: String = row.get(1)?;
-        let delta_key = session_delta_key(account_key, &date_utc, &session_id);
-        let quota_deltas = state
-            .session_quota_deltas
-            .get(&delta_key)
-            .cloned()
-            .unwrap_or_default();
+    let mut parts: BTreeMap<(String, String, String), SlicePartAccumulator> = BTreeMap::new();
+    {
+        let conn = lock_conn!(db.conn);
+        let mut stmt = conn.prepare(&format!(
+            "SELECT strftime('%Y-%m-%d', l.created_at, 'unixepoch') AS date_utc,
+                    COALESCE(NULLIF(l.session_id, ''), l.request_id) AS session_id,
+                    COALESCE(NULLIF(l.model, ''), 'unknown') AS model,
+                    CASE WHEN l.created_at >= ?3 THEN 1 ELSE 0 END AS after_gemini_reset,
+                    CASE WHEN l.created_at >= ?4 THEN 1 ELSE 0 END AS after_third_party_reset,
+                    COUNT(*) AS request_count,
+                    COALESCE(SUM({fresh}), 0) AS input_tokens,
+                    COALESCE(SUM(l.output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(l.cache_read_tokens), 0) AS cache_read_tokens,
+                    COALESCE(SUM(l.cache_creation_tokens), 0) AS cache_creation_tokens,
+                    COALESCE(SUM(CAST(l.total_cost_usd AS REAL)), 0.0) AS total_cost_usd,
+                    MIN(l.created_at) AS first_seen_at,
+                    MAX(l.created_at) AS last_seen_at
+             FROM proxy_request_logs l
+             WHERE l.app_type = 'agy' AND l.provider_id = ?1 AND l.created_at >= ?2
+             GROUP BY date_utc, session_id, model, after_gemini_reset, after_third_party_reset"
+        ))?;
+        let mut rows = stmt.query(params![
+            provider_id,
+            cutoff,
+            gemini_start,
+            third_party_start
+        ])?;
+        while let Some(row) = rows.next()? {
+            let date_utc: String = row.get(0)?;
+            let session_id: String = row.get(1)?;
+            let model: String = row.get(2)?;
+            let bucket = model_bucket(&model);
+            let after_reset: i64 = if bucket == BUCKET_THIRD_PARTY {
+                row.get(4)?
+            } else {
+                row.get(3)?
+            };
+            let part = if after_reset == 1 {
+                bucket.to_string()
+            } else {
+                format!("{bucket}{PRE_CYCLE_SUFFIX}")
+            };
+            let requests = row.get::<_, i64>(5)?.max(0) as u64;
+            let first_seen_at: i64 = row.get(11)?;
+            let last_seen_at: i64 = row.get(12)?;
+            let entry = parts.entry((date_utc, session_id, part)).or_default();
+            if entry.request_count == 0 {
+                entry.first_seen_at = first_seen_at;
+            }
+            entry.request_count += requests;
+            entry.input_tokens += row.get::<_, i64>(6)?.max(0) as u64;
+            entry.output_tokens += row.get::<_, i64>(7)?.max(0) as u64;
+            entry.cache_read_tokens += row.get::<_, i64>(8)?.max(0) as u64;
+            entry.cache_creation_tokens += row.get::<_, i64>(9)?.max(0) as u64;
+            entry.total_cost_usd += row.get::<_, f64>(10)?;
+            entry.first_seen_at = entry.first_seen_at.min(first_seen_at);
+            entry.last_seen_at = entry.last_seen_at.max(last_seen_at);
+            *entry.model_requests.entry(model).or_insert(0) += requests;
+        }
+    }
+
+    // A part whose whole day sits on one side of the reset keeps the plain pool name, so a row
+    // only gets the `:pre` suffix on the day the reset actually split it.
+    let mut split_keys = HashSet::new();
+    // Pools that have a current-cycle part for a (date, session).
+    let mut current_pools = HashSet::new();
+    for (date, session, part) in parts.keys() {
+        if let Some(bucket) = part.strip_suffix(PRE_CYCLE_SUFFIX) {
+            if parts.contains_key(&(date.clone(), session.clone(), bucket.to_string())) {
+                split_keys.insert((date.clone(), session.clone(), bucket.to_string()));
+            }
+        } else {
+            current_pools.insert((date.clone(), session.clone(), part.clone()));
+        }
+    }
+    let mut result = Vec::new();
+    for ((date_utc, session_id, part), acc) in parts {
+        let base_bucket = part
+            .strip_suffix(PRE_CYCLE_SUFFIX)
+            .unwrap_or(&part)
+            .to_string();
+        let is_pre = part.ends_with(PRE_CYCLE_SUFFIX);
+        let slice_part = if is_pre
+            && !split_keys.contains(&(date_utc.clone(), session_id.clone(), base_bucket.clone()))
+        {
+            base_bucket.clone()
+        } else {
+            part.clone()
+        };
+        let session_deltas =
+            state
+                .session_quota_deltas
+                .get(&session_delta_key(account_key, &date_utc, &session_id));
+        // Deltas belong to the current cycle (a reset clears them), so a `:pre` part gets none.
+        let quota_deltas = if slice_part.ends_with(PRE_CYCLE_SUFFIX) {
+            HashMap::new()
+        } else {
+            session_deltas
+                .map(|deltas| {
+                    deltas
+                        .iter()
+                        .filter(|(tier, _)| {
+                            let pool = tier_bucket(tier);
+                            if base_bucket == BUCKET_UNKNOWN {
+                                // Unclassified parts only keep deltas no classified part claims.
+                                !current_pools.contains(&(
+                                    date_utc.clone(),
+                                    session_id.clone(),
+                                    pool.to_string(),
+                                ))
+                            } else {
+                                pool == base_bucket
+                            }
+                        })
+                        .map(|(tier, value)| (tier.clone(), *value))
+                        .collect::<HashMap<_, _>>()
+                })
+                .unwrap_or_default()
+        };
         let (quota_delta_5h_pct, quota_delta_weekly_pct) = summarize_session_deltas(&quota_deltas);
-        Ok(FamilyUsageSlice {
+        let model = acc
+            .model_requests
+            .iter()
+            .max_by_key(|(_, requests)| **requests)
+            .map(|(model, _)| model.clone())
+            .unwrap_or_else(|| "unknown".to_string());
+        result.push(FamilyUsageSlice {
             date_utc,
             session_id,
-            model: row.get(2)?,
-            request_count: row.get::<_, i64>(3)?.max(0) as u64,
-            input_tokens: row.get::<_, i64>(4)?.max(0) as u64,
-            output_tokens: row.get::<_, i64>(5)?.max(0) as u64,
-            cache_read_tokens: row.get::<_, i64>(6)?.max(0) as u64,
-            cache_creation_tokens: row.get::<_, i64>(7)?.max(0) as u64,
-            total_cost_usd: row.get(8)?,
+            slice_part,
+            model,
+            request_count: acc.request_count,
+            input_tokens: acc.input_tokens,
+            output_tokens: acc.output_tokens,
+            cache_read_tokens: acc.cache_read_tokens,
+            cache_creation_tokens: acc.cache_creation_tokens,
+            total_cost_usd: acc.total_cost_usd,
             quota_delta_5h_pct,
             quota_delta_weekly_pct,
             quota_deltas,
-            first_seen_at: row.get(9)?,
-            last_seen_at: row.get(10)?,
-        })
-    })?;
-    let mut result = Vec::new();
-    for row in rows {
-        result.push(row?);
+            first_seen_at: acc.first_seen_at,
+            last_seen_at: acc.last_seen_at,
+        });
     }
+    result.sort_by(|left, right| right.last_seen_at.cmp(&left.last_seen_at));
+    result.truncate(MAX_SLICES_PER_ACCOUNT as usize);
     Ok(result)
 }
 
@@ -941,11 +1264,50 @@ pub fn collect_account_hourly_buckets(
             total_cost_usd: row.get(6)?,
             session_count: row.get::<_, i64>(7)?.max(0) as u64,
             models,
+            bucket_usage: BTreeMap::new(),
         })
     })?;
     let mut result = Vec::new();
     for row in rows {
         result.push(row?);
+    }
+
+    let total = total_tokens_sql();
+    let mut split_stmt = conn.prepare(&format!(
+        "SELECT (CAST(l.created_at AS INTEGER) / 3600) * 3600 AS bucket_start,
+                COALESCE(NULLIF(l.model, ''), 'unknown') AS model,
+                COUNT(*) AS request_count,
+                COALESCE(SUM({total}), 0) AS total_tokens,
+                COALESCE(SUM(CAST(l.total_cost_usd AS REAL)), 0.0) AS total_cost_usd
+         FROM proxy_request_logs l
+         WHERE l.app_type = 'agy' AND l.provider_id = ?1 AND l.created_at >= ?2
+         GROUP BY bucket_start, model"
+    ))?;
+    let split_rows = split_stmt.query_map(params![provider_id, cutoff], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(2)?.max(0) as u64,
+            row.get::<_, i64>(3)?.max(0) as u64,
+            row.get::<_, f64>(4)?,
+        ))
+    })?;
+    let mut splits: HashMap<i64, BTreeMap<String, FamilyBucketUsage>> = HashMap::new();
+    for row in split_rows {
+        let (bucket_start, model, requests, tokens, cost) = row?;
+        let usage = splits
+            .entry(bucket_start)
+            .or_default()
+            .entry(model_bucket(&model).to_string())
+            .or_default();
+        usage.request_count += requests;
+        usage.total_tokens += tokens;
+        usage.total_cost_usd += cost;
+    }
+    for bucket in &mut result {
+        if let Some(split) = splits.remove(&bucket.bucket_start) {
+            bucket.bucket_usage = split;
+        }
     }
     Ok(result)
 }
@@ -1436,7 +1798,7 @@ pub async fn report_and_check_alerts(
             .iter()
             .map(|slice| {
                 (
-                    session_delta_key(&account_key, &slice.date_utc, &slice.session_id),
+                    slice_report_key(&account_key, slice),
                     slice_fingerprint(slice),
                 )
             })
@@ -1847,6 +2209,258 @@ mod tests {
         let filtered = filter_changed_hourly_buckets(account, vec![original, changed], &last);
         assert_eq!(filtered.len(), 1);
         assert!((filtered[0].total_cost_usd - 0.2).abs() < 0.0001);
+    }
+
+    #[test]
+    fn model_and_tier_buckets_separate_gemini_from_claude_gpt() {
+        assert_eq!(model_bucket("Gemini 3.8 Flash (High)"), BUCKET_GEMINI);
+        assert_eq!(model_bucket("gemini-pro-orchestrator"), BUCKET_GEMINI);
+        assert_eq!(
+            model_bucket("Claude Opus 4.6 (Thinking)"),
+            BUCKET_THIRD_PARTY
+        );
+        assert_eq!(model_bucket("claude-sonnet-4@20250514"), BUCKET_THIRD_PARTY);
+        assert_eq!(model_bucket("gpt-oss-120b"), BUCKET_THIRD_PARTY);
+        assert_eq!(model_bucket("MODEL_PLACEHOLDER_M12"), BUCKET_UNKNOWN);
+        assert_eq!(model_bucket(""), BUCKET_UNKNOWN);
+        assert_eq!(tier_bucket("agy_gemini_weekly"), BUCKET_GEMINI);
+        assert_eq!(tier_bucket("agy_third_party_weekly"), BUCKET_THIRD_PARTY);
+        assert_eq!(tier_bucket("agy_claude_gpt_five_hour"), BUCKET_THIRD_PARTY);
+    }
+
+    #[test]
+    fn quota_delta_only_goes_to_sessions_on_the_same_pool() {
+        let mut state = AgyFamilyQuotaState::default();
+        let gemini = session_token_key("g", BUCKET_GEMINI);
+        let claude = session_token_key("c", BUCKET_THIRD_PARTY);
+        let q0 = quota(vec![
+            ("agy_gemini_weekly", 10.0, Some("w1")),
+            ("agy_third_party_weekly", 20.0, Some("t1")),
+        ]);
+        let start = HashMap::from([(gemini.clone(), 100), (claude.clone(), 100)]);
+        attribute_quota_delta(&mut state, "family", "d", &start, &q0, 100);
+        let q1 = quota(vec![
+            ("agy_gemini_weekly", 18.0, Some("w1")),
+            ("agy_third_party_weekly", 24.0, Some("t1")),
+        ]);
+        let next = HashMap::from([(gemini, 200), (claude, 900)]);
+        attribute_quota_delta(&mut state, "family", "d", &next, &q1, 200);
+        let g = &state.session_quota_deltas[&session_delta_key("family", "d", "g")];
+        let c = &state.session_quota_deltas[&session_delta_key("family", "d", "c")];
+        assert!((g["agy_gemini_weekly"] - 8.0).abs() < 0.0001);
+        assert!(!g.contains_key("agy_third_party_weekly"));
+        assert!((c["agy_third_party_weekly"] - 4.0).abs() < 0.0001);
+        assert!(!c.contains_key("agy_gemini_weekly"));
+    }
+
+    #[test]
+    fn quota_delta_from_other_pool_is_not_charged_to_unrelated_sessions() {
+        let mut state = AgyFamilyQuotaState::default();
+        let claude = session_token_key("c", BUCKET_THIRD_PARTY);
+        let q0 = quota(vec![("agy_gemini_weekly", 10.0, Some("w1"))]);
+        attribute_quota_delta(
+            &mut state,
+            "family",
+            "d",
+            &HashMap::from([(claude.clone(), 1)]),
+            &q0,
+            1,
+        );
+        // Gemini grew while this device only ran Claude: another member used Gemini.
+        let q1 = quota(vec![("agy_gemini_weekly", 30.0, Some("w1"))]);
+        attribute_quota_delta(
+            &mut state,
+            "family",
+            "d",
+            &HashMap::from([(claude, 500)]),
+            &q1,
+            2,
+        );
+        assert!(state.session_quota_deltas.is_empty());
+    }
+
+    #[test]
+    fn weekly_reset_clears_previous_cycle_deltas_for_that_tier_only() {
+        let mut state = AgyFamilyQuotaState::default();
+        let s = session_token_key("s", BUCKET_GEMINI);
+        let c = session_token_key("c", BUCKET_THIRD_PARTY);
+        let q0 = quota(vec![
+            ("agy_gemini_weekly", 10.0, Some("2026-12-13T03:00:00Z")),
+            ("agy_third_party_weekly", 10.0, Some("2026-12-14T03:00:00Z")),
+        ]);
+        attribute_quota_delta(
+            &mut state,
+            "family",
+            "d",
+            &HashMap::from([(s.clone(), 1), (c.clone(), 1)]),
+            &q0,
+            1,
+        );
+        let q1 = quota(vec![
+            ("agy_gemini_weekly", 18.0, Some("2026-12-13T03:00:00Z")),
+            ("agy_third_party_weekly", 15.0, Some("2026-12-14T03:00:00Z")),
+        ]);
+        attribute_quota_delta(
+            &mut state,
+            "family",
+            "d",
+            &HashMap::from([(s.clone(), 2), (c.clone(), 2)]),
+            &q1,
+            2,
+        );
+        // Gemini resets (new window a week later); Claude/GPT keeps its window.
+        let q2 = quota(vec![
+            ("agy_gemini_weekly", 3.0, Some("2026-12-20T05:00:00Z")),
+            ("agy_third_party_weekly", 15.0, Some("2026-12-14T03:00:20Z")),
+        ]);
+        attribute_quota_delta(
+            &mut state,
+            "family",
+            "d",
+            &HashMap::from([(s, 3), (c, 2)]),
+            &q2,
+            3,
+        );
+        let s_deltas = &state.session_quota_deltas[&session_delta_key("family", "d", "s")];
+        let c_deltas = &state.session_quota_deltas[&session_delta_key("family", "d", "c")];
+        assert!((s_deltas["agy_gemini_weekly"] - 3.0).abs() < 0.0001);
+        assert!((c_deltas["agy_third_party_weekly"] - 5.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn missing_reset_time_with_usage_is_not_treated_as_reset() {
+        let mut state = AgyFamilyQuotaState::default();
+        let s = session_token_key("s", BUCKET_GEMINI);
+        let q0 = quota(vec![(
+            "agy_gemini_weekly",
+            10.0,
+            Some("2026-12-13T03:00:00Z"),
+        )]);
+        attribute_quota_delta(
+            &mut state,
+            "family",
+            "d",
+            &HashMap::from([(s.clone(), 1)]),
+            &q0,
+            1,
+        );
+        let q1 = quota(vec![("agy_gemini_weekly", 14.0, None)]);
+        attribute_quota_delta(
+            &mut state,
+            "family",
+            "d",
+            &HashMap::from([(s.clone(), 2)]),
+            &q1,
+            2,
+        );
+        let q2 = quota(vec![(
+            "agy_gemini_weekly",
+            16.0,
+            Some("2026-12-13T03:00:00Z"),
+        )]);
+        attribute_quota_delta(&mut state, "family", "d", &HashMap::from([(s, 3)]), &q2, 3);
+        let deltas = &state.session_quota_deltas[&session_delta_key("family", "d", "s")];
+        assert!((deltas["agy_gemini_weekly"] - 6.0).abs() < 0.0001);
+        assert_eq!(
+            state.baselines["family"]["agy_gemini_weekly"]
+                .resets_at
+                .as_deref(),
+            Some("2026-12-13T03:00:00Z")
+        );
+    }
+
+    #[test]
+    fn collect_slices_split_mixed_session_by_pool_and_reset() -> Result<(), AppError> {
+        let db = Database::memory().unwrap();
+        let day_start = (now_secs() / 86400 - 1) * 86400;
+        let date = utc_date_secs(day_start);
+        {
+            let conn = lock_conn!(db.conn);
+            for (id, model, at, cost) in [
+                ("m1", "Gemini 3.8 Flash", day_start + 3600, "0.10"),
+                ("m2", "Claude Opus 4.6 (Thinking)", day_start + 7200, "0.40"),
+                ("m3", "Gemini 3.8 Flash", day_start + 10800, "0.20"),
+            ] {
+                conn.execute(
+                    "INSERT INTO proxy_request_logs (
+                        request_id, provider_id, app_type, model, input_tokens, output_tokens,
+                        cache_read_tokens, cache_creation_tokens, input_token_semantics,
+                        total_cost_usd, latency_ms, status_code, session_id, created_at, data_source
+                     ) VALUES (?1, '_agy_account:family@gmail.com', 'agy', ?2, 100, 10, 0, 0, 2, ?3, 100, 200, 'mix', ?4, 'agy_session')",
+                    params![id, model, cost, at],
+                )
+                .unwrap();
+            }
+        }
+        let gemini_reset = day_start + 5400 + 7 * 86400;
+        let mut state = AgyFamilyQuotaState::default();
+        state.baselines.insert(
+            "family@gmail.com".into(),
+            HashMap::from([(
+                "agy_gemini_weekly".to_string(),
+                TierBaseline {
+                    utilization: 3.0,
+                    resets_at: chrono::DateTime::from_timestamp(gemini_reset, 0)
+                        .map(|value| value.to_rfc3339()),
+                    sampled_at: 0,
+                },
+            )]),
+        );
+        state.session_quota_deltas.insert(
+            session_delta_key("family@gmail.com", &date, "mix"),
+            HashMap::from([
+                ("agy_gemini_weekly".to_string(), 2.0),
+                ("agy_third_party_weekly".to_string(), 1.0),
+            ]),
+        );
+        let slices = collect_account_slices(&db, "family@gmail.com", &state, 35).unwrap();
+        let by_part = slices
+            .iter()
+            .map(|slice| (slice.slice_part.as_str(), slice))
+            .collect::<HashMap<_, _>>();
+        assert_eq!(by_part.len(), 3, "{slices:?}");
+        let gemini = by_part["gemini"];
+        let gemini_pre = by_part["gemini:pre"];
+        let claude = by_part["third_party"];
+        assert!((gemini.total_cost_usd - 0.20).abs() < 0.0001);
+        assert!((gemini_pre.total_cost_usd - 0.10).abs() < 0.0001);
+        assert!((claude.total_cost_usd - 0.40).abs() < 0.0001);
+        assert_eq!(claude.model, "Claude Opus 4.6 (Thinking)");
+        assert!((gemini.quota_delta_weekly_pct - 2.0).abs() < 0.0001);
+        assert!((claude.quota_delta_weekly_pct - 1.0).abs() < 0.0001);
+        assert!(gemini_pre.quota_deltas.is_empty());
+        assert!(slices.iter().all(|slice| slice.session_id == "mix"));
+        Ok(())
+    }
+
+    #[test]
+    fn hourly_buckets_report_cost_per_pool() -> Result<(), AppError> {
+        let db = Database::memory().unwrap();
+        let hour = (now_secs() / 3600 - 1) * 3600;
+        {
+            let conn = lock_conn!(db.conn);
+            for (id, model, cost) in [
+                ("h1", "gemini-3.8-flash", "0.10"),
+                ("h2", "claude-opus-4.6", "0.30"),
+            ] {
+                conn.execute(
+                    "INSERT INTO proxy_request_logs (
+                        request_id, provider_id, app_type, model, input_tokens, output_tokens,
+                        cache_read_tokens, cache_creation_tokens, input_token_semantics,
+                        total_cost_usd, latency_ms, status_code, session_id, created_at, data_source
+                     ) VALUES (?1, '_agy_account:family@gmail.com', 'agy', ?2, 100, 10, 0, 0, 2, ?3, 100, 200, 's', ?4, 'agy_session')",
+                    params![id, model, cost, hour + 60],
+                )
+                .unwrap();
+            }
+        }
+        let buckets = collect_account_hourly_buckets(&db, "family@gmail.com", 35).unwrap();
+        assert_eq!(buckets.len(), 1);
+        let split = &buckets[0].bucket_usage;
+        assert!((split[BUCKET_GEMINI].total_cost_usd - 0.10).abs() < 0.0001);
+        assert!((split[BUCKET_THIRD_PARTY].total_cost_usd - 0.30).abs() < 0.0001);
+        assert_eq!(split[BUCKET_THIRD_PARTY].request_count, 1);
+        Ok(())
     }
 
     fn summary_with_mine(cost: f64, tokens: u64, share: f64, family_cost: f64) -> FamilySummary {

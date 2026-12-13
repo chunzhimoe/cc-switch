@@ -141,13 +141,18 @@ try {
   const summary = result.data;
   assert(summary.windowStart === geminiWindowStart, "current_week windowStart is not Gemini window start", { actual: summary.windowStart, expected: geminiWindowStart });
   assert(summary.windowEnd === geminiReset, "current_week windowEnd is not Gemini reset", { actual: summary.windowEnd, expected: geminiReset });
-  assert(closeEnough(summary.familyTotal.totalCostUsd, 10), "familyTotal should only include post-Gemini-reset usage", summary.familyTotal);
+  // Each pool counts inside its own cycle: Gemini after the Gemini reset, Claude/GPT inside the
+  // (earlier-starting) Claude window. The old pre-reset Gemini session is excluded.
+  assert(closeEnough(summary.familyTotalByPool.gemini.totalCostUsd, 10), "Gemini pool should only include post-Gemini-reset usage", summary.familyTotalByPool);
+  assert(closeEnough(summary.familyTotalByPool.third_party.totalCostUsd, 20), "Claude/GPT pool should include usage inside the Claude window", summary.familyTotalByPool);
+  assert(closeEnough(summary.familyTotal.totalCostUsd, 30), "familyTotal should be the sum of both pools in their own cycles", summary.familyTotal);
 
   const memberA = findMember(summary, "a");
   const memberB = findMember(summary, "b");
   assert(memberA, "member A missing", summary.members);
-  assert(memberB, "member B shell missing", summary.members);
-  assert(closeEnough(memberB.totalCostUsd, 0), "member B shell cost should be zero", memberB);
+  assert(memberB, "member B missing", summary.members);
+  assert(closeEnough(memberB.poolUsage.gemini.totalCostUsd, 0), "member B has no Gemini usage", memberB);
+  assert(closeEnough(memberB.poolUsage.third_party.totalCostUsd, 20), "member B Claude cost should be counted in the Claude pool", memberB);
   const bThirdParty = findTier(memberB, "agy_third_party_weekly");
   assert(bThirdParty, "member B third-party tier missing", memberB.weeklyQuotaTiers);
   assert(closeEnough(bThirdParty.memberSharePct, 100), "member B Claude share mismatch", bThirdParty);
@@ -190,7 +195,7 @@ try {
     windowStart: summary.windowStart,
     windowEnd: summary.windowEnd,
     familyCost: summary.familyTotal.totalCostUsd,
-    memberBShellCost: memberB.totalCostUsd,
+    memberBClaudeCost: memberB.poolUsage.third_party.totalCostUsd,
     memberBClaudeShare: bThirdParty.memberSharePct,
     memberBClaudeUsed: bThirdParty.memberUsedPct,
     memberAGeminiShare: aGemini.memberSharePct,

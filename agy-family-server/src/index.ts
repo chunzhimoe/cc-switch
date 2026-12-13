@@ -31,6 +31,40 @@ type SummaryRange =
   | "all"
   | "custom";
 
+/** Antigravity bills Gemini and Claude/GPT models against separate quota pools. */
+type PoolName = "gemini" | "third_party" | "unknown";
+const POOL_NAMES: PoolName[] = ["gemini", "third_party", "unknown"];
+
+interface PoolCounters {
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+}
+
+interface PoolUsage extends PoolCounters {
+  sessionCount: number;
+  costSharePct: number;
+  quotaDelta5hPct: number;
+  quotaDeltaWeeklyPct: number;
+}
+
+type PoolUsageMap = Record<PoolName, PoolUsage>;
+
+interface PoolWindow {
+  pool: "gemini" | "third_party";
+  tierName: string | null;
+  windowStart: number | null;
+  windowEnd: number | null;
+  resetsAt: string | null;
+  rolledOver: boolean;
+}
+
+interface TierWindow {
+  windowStart: number | null;
+  windowEnd: number | null;
+  rolledOver: boolean;
+}
+
 interface UsageSliceInput {
   memberId: string;
   memberName: string;
@@ -39,6 +73,7 @@ interface UsageSliceInput {
   deviceName: string;
   dateUtc: string;
   sessionId: string;
+  slicePart: string;
   model: string;
   requestCount: number;
   inputTokens: number;
@@ -68,6 +103,7 @@ interface HourlyBucketInput {
   totalCostUsd: number;
   sessionCount: number;
   models: string[];
+  poolUsage: Partial<Record<PoolName, PoolCounters>>;
 }
 
 interface TimelineMemberUsage {
@@ -106,8 +142,32 @@ interface UsageActivityRow {
   totalCostUsd: number;
   sessionCount: number;
   models: string[];
+  poolUsage: Partial<Record<PoolName, PoolCounters>>;
   lastSeenAt: number;
   source: "hourly" | "slices_fallback";
+}
+
+interface SliceActivityRow {
+  memberId: string;
+  sourceMemberId: string;
+  memberName: string;
+  accountKey: string;
+  deviceId: string;
+  deviceName: string;
+  sessionId: string;
+  model: string;
+  pool: PoolName;
+  requestCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  totalCostUsd: number;
+  quotaDelta5hPct: number;
+  quotaDeltaWeeklyPct: number;
+  quotaDeltas: Record<string, number>;
+  firstSeenAt: number;
+  lastSeenAt: number;
 }
 
 interface RangeQuotaDeltaTier {
@@ -123,15 +183,6 @@ interface QuotaTierInput {
   utilization: number;
   remainingPct: number;
   resetsAt: string | null;
-}
-
-interface UsageShareRow {
-  memberId: string;
-  memberName: string;
-  model: string;
-  cost: number;
-  tokens: number;
-  lastSeenAt: number;
 }
 
 interface FamilyTotals {
@@ -188,6 +239,7 @@ interface SummaryMember extends FamilyTotals {
   lastSeenAt: number;
   weeklyQuotaTiers: MemberWeeklyQuotaTier[];
   maxWeeklyQuotaUsedPct: number;
+  poolUsage: PoolUsageMap;
 }
 
 interface SummarySession {
@@ -198,6 +250,7 @@ interface SummarySession {
   deviceName?: string;
   sourceMemberId?: string;
   model: string;
+  pool: PoolName;
   requestCount: number;
   totalTokens: number;
   totalCostUsd: number;
@@ -215,6 +268,8 @@ interface LatestQuota {
   deviceName?: string;
   minRemainingPct: number | null;
   tiers: QuotaTierInput[];
+  // Tiers whose reset time passed after the snapshot; shown as a fresh 0% window.
+  rolledOverTiers: string[];
 }
 
 interface UltraCycleTierSummary {
@@ -226,6 +281,7 @@ interface UltraCycleTierSummary {
   resetsAt: string | null;
   windowStart: number | null;
   windowEnd: number | null;
+  rolledOver: boolean;
 }
 
 interface UltraOverview {
@@ -246,6 +302,8 @@ interface SummaryResponse {
   range: SummaryRange;
   generatedAt: number;
   familyTotal: FamilyTotals;
+  familyTotalByPool: PoolUsageMap;
+  poolWindows: PoolWindow[];
   members: SummaryMember[];
   myUsage: SummaryMember | null;
   sessions: SummarySession[];
@@ -262,6 +320,7 @@ const MAX_SLICES_PER_REPORT = 1000;
 const MAX_SNAPSHOTS_FALLBACK = 5000;
 const MAX_HOURLY_PER_REPORT = 500;
 const MAX_TIMELINE_BUCKETS = 500;
+const SLICE_PART_PATTERN = /^(gemini|third_party|unknown)(:pre)?$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const CORS_HEADERS: Record<string, string> = {
@@ -532,6 +591,7 @@ function sanitizeSlice(
 
   const lastSeenAt = clampInteger(raw.lastSeenAt) || now;
   const firstSeenAt = clampInteger(raw.firstSeenAt) || lastSeenAt;
+  const rawPart = typeof raw.slicePart === "string" ? raw.slicePart.trim() : "";
   return {
     memberId,
     memberName,
@@ -540,6 +600,7 @@ function sanitizeSlice(
     deviceName,
     dateUtc,
     sessionId,
+    slicePart: SLICE_PART_PATTERN.test(rawPart) ? rawPart : "",
     model: cleanText(raw.model, "unknown", 200),
     requestCount: clampInteger(raw.requestCount),
     inputTokens: clampInteger(raw.inputTokens),
@@ -595,6 +656,7 @@ function sanitizeHourlyBucket(
     totalCostUsd: clampNumber(raw.totalCostUsd, 0),
     sessionCount: clampInteger(raw.sessionCount),
     models,
+    poolUsage: sanitizePoolCounters(raw.bucketUsage),
   };
 }
 
@@ -607,8 +669,8 @@ function upsertHourlyStatement(
     `INSERT INTO usage_hourly (
        member_id, member_name, account_key, device_id, device_name, bucket_start,
        request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
-       total_cost_usd, session_count, models_json, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       total_cost_usd, session_count, models_json, bucket_usage_json, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(member_id, account_key, device_id, bucket_start) DO UPDATE SET
        member_name = excluded.member_name,
        device_name = CASE WHEN excluded.device_name != '' THEN excluded.device_name ELSE usage_hourly.device_name END,
@@ -620,6 +682,7 @@ function upsertHourlyStatement(
        total_cost_usd = excluded.total_cost_usd,
        session_count = excluded.session_count,
        models_json = excluded.models_json,
+       bucket_usage_json = excluded.bucket_usage_json,
        updated_at = excluded.updated_at`,
   ).bind(
     bucket.memberId,
@@ -636,6 +699,7 @@ function upsertHourlyStatement(
     bucket.totalCostUsd,
     bucket.sessionCount,
     JSON.stringify(bucket.models),
+    JSON.stringify(bucket.poolUsage),
     updatedAt,
   );
 }
@@ -647,12 +711,12 @@ function upsertSliceStatement(
 ): FamilyD1PreparedStatement {
   return env.DB.prepare(
     `INSERT INTO usage_slices (
-       member_id, member_name, account_key, device_id, device_name, date_utc, session_id, model,
+       member_id, member_name, account_key, device_id, device_name, date_utc, session_id, slice_part, model,
        request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
        total_cost_usd, quota_delta_5h_pct, quota_delta_weekly_pct, quota_deltas_json,
        first_seen_at, last_seen_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(member_id, account_key, date_utc, session_id) DO UPDATE SET
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(member_id, account_key, date_utc, session_id, slice_part) DO UPDATE SET
        member_name = excluded.member_name,
        device_id = CASE WHEN excluded.device_id != 'default' THEN excluded.device_id ELSE usage_slices.device_id END,
        device_name = CASE WHEN excluded.device_name != '' THEN excluded.device_name ELSE usage_slices.device_name END,
@@ -677,6 +741,7 @@ function upsertSliceStatement(
     slice.deviceName,
     slice.dateUtc,
     slice.sessionId,
+    slice.slicePart,
     slice.model,
     slice.requestCount,
     slice.inputTokens,
@@ -691,6 +756,237 @@ function upsertSliceStatement(
     slice.lastSeenAt,
     updatedAt,
   );
+}
+
+/**
+ * Clients that split a session per quota pool / reset cycle replace the single legacy row
+ * (`slice_part = ''`) an older client reported for the same session and day.
+ */
+function deleteLegacySliceStatement(
+  env: DbEnv,
+  slice: UsageSliceInput,
+): FamilyD1PreparedStatement {
+  return env.DB.prepare(
+    `DELETE FROM usage_slices
+     WHERE member_id = ? AND account_key = ? AND date_utc = ? AND session_id = ? AND slice_part = ''`,
+  ).bind(slice.memberId, slice.accountKey, slice.dateUtc, slice.sessionId);
+}
+
+function sanitizePoolCounters(
+  value: unknown,
+): Partial<Record<PoolName, PoolCounters>> {
+  const result: Partial<Record<PoolName, PoolCounters>> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return result;
+  const raw = value as Record<string, unknown>;
+  for (const pool of POOL_NAMES) {
+    const entry = raw[pool];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const counters = entry as Record<string, unknown>;
+    result[pool] = {
+      requestCount: clampInteger(counters.requestCount),
+      totalTokens: clampInteger(counters.totalTokens),
+      totalCostUsd: clampNumber(counters.totalCostUsd, 0),
+    };
+  }
+  return result;
+}
+
+function parsePoolCountersJson(
+  value: unknown,
+): Partial<Record<PoolName, PoolCounters>> {
+  if (typeof value !== "string" || !value) return {};
+  try {
+    return sanitizePoolCounters(JSON.parse(value));
+  } catch {
+    return {};
+  }
+}
+
+function emptyPoolUsage(): PoolUsage {
+  return {
+    requestCount: 0,
+    totalTokens: 0,
+    totalCostUsd: 0,
+    sessionCount: 0,
+    costSharePct: 0,
+    quotaDelta5hPct: 0,
+    quotaDeltaWeeklyPct: 0,
+  };
+}
+
+function emptyPoolUsageMap(): PoolUsageMap {
+  return {
+    gemini: emptyPoolUsage(),
+    third_party: emptyPoolUsage(),
+    unknown: emptyPoolUsage(),
+  };
+}
+
+/** Pool of a stored slice: the client-declared part wins over guessing from the model name. */
+function slicePool(model: string, slicePart: string): PoolName {
+  const declared = slicePart.replace(/:pre$/, "");
+  if (declared === "gemini" || declared === "third_party" || declared === "unknown")
+    return declared;
+  return modelBucket(model);
+}
+
+/**
+ * Pool counters of an hourly row. Old clients sent no split: a single-pool hour is attributed
+ * to that pool, a mixed or unclassified hour stays `unknown` rather than being guessed.
+ */
+function hourlyPoolCounters(
+  models: string[],
+  totals: PoolCounters,
+): Partial<Record<PoolName, PoolCounters>> {
+  const pools = new Set(models.map((model) => modelBucket(model)));
+  const pool: PoolName = pools.size === 1 ? Array.from(pools)[0] : "unknown";
+  return { [pool]: { ...totals } };
+}
+
+function tierPeriodSeconds(tierName: string): number {
+  return /five_hour|5h/.test(tierName) ? 5 * 3600 : 7 * 86400;
+}
+
+function parseResetSeconds(resetsAt: string | null): number | null {
+  if (!resetsAt) return null;
+  const parsed = Date.parse(resetsAt);
+  return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
+}
+
+/**
+ * Window a tier is in *now*. A reset time in the future gives `[reset - period, reset)`. A reset
+ * time that already passed means the pool reset after the snapshot was taken, so the current
+ * cycle starts at that reset and nothing has been used in it yet. A tier without a reset time
+ * has not been touched since its last reset (`lastKnownReset` from earlier snapshots).
+ */
+function resolveTierWindow(
+  tier: QuotaTierInput,
+  now: number,
+  lastKnownReset: number | null = null,
+): TierWindow {
+  const period = tierPeriodSeconds(tier.name);
+  const reset = parseResetSeconds(tier.resetsAt);
+  if (reset !== null) {
+    if (reset > now)
+      return { windowStart: reset - period, windowEnd: reset, rolledOver: false };
+    return { windowStart: reset, windowEnd: null, rolledOver: true };
+  }
+  if (lastKnownReset === null) {
+    return { windowStart: null, windowEnd: null, rolledOver: false };
+  }
+  if (lastKnownReset > now) {
+    return {
+      windowStart: lastKnownReset - period,
+      windowEnd: lastKnownReset,
+      rolledOver: false,
+    };
+  }
+  return { windowStart: lastKnownReset, windowEnd: null, rolledOver: false };
+}
+
+/** Latest reset time each tier had in recent snapshots, for tiers whose current snapshot has none. */
+async function loadLastKnownResets(
+  env: DbEnv,
+  effectiveAccountKey: string,
+  tierNames: string[],
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (tierNames.length === 0) return result;
+  const params: string[] = [];
+  let clause = "";
+  if (effectiveAccountKey !== "all") {
+    clause = "WHERE account_key = ?";
+    params.push(effectiveAccountKey);
+  }
+  const statement = env.DB.prepare(
+    `SELECT tiers_json FROM quota_snapshots ${clause}
+     ORDER BY captured_at DESC, id DESC
+     LIMIT 500`,
+  );
+  const rows = await (params.length ? statement.bind(...params) : statement).all<
+    Record<string, unknown>
+  >();
+  const wanted = new Set(tierNames);
+  for (const row of rows.results || []) {
+    const parsed = parseSnapshotRow({ captured_at: 0, tiers_json: row.tiers_json });
+    for (const tier of parsed?.tiers || []) {
+      if (!wanted.has(tier.name) || result.has(tier.name)) continue;
+      const reset = parseResetSeconds(tier.resetsAt);
+      if (reset !== null) result.set(tier.name, reset);
+    }
+    if (result.size === wanted.size) break;
+  }
+  return result;
+}
+
+async function resolveTierWindows(
+  env: DbEnv,
+  effectiveAccountKey: string,
+  tiers: QuotaTierInput[],
+  now: number,
+): Promise<Map<string, TierWindow>> {
+  const missing = tiers.filter((tier) => parseResetSeconds(tier.resetsAt) === null);
+  const lastKnown = await loadLastKnownResets(
+    env,
+    effectiveAccountKey,
+    missing.map((tier) => tier.name),
+  );
+  const windows = new Map<string, TierWindow>();
+  for (const tier of tiers) {
+    windows.set(
+      tier.name,
+      resolveTierWindow(tier, now, lastKnown.get(tier.name) ?? null),
+    );
+  }
+  return windows;
+}
+
+/** Tiers as they stand now: a tier whose reset passed is back at 0% with no running window. */
+function normalizeTiersForNow(
+  tiers: QuotaTierInput[],
+  windows: Map<string, TierWindow>,
+): QuotaTierInput[] {
+  return tiers.map((tier) =>
+    windows.get(tier.name)?.rolledOver
+      ? { name: tier.name, utilization: 0, remainingPct: 100, resetsAt: null }
+      : tier,
+  );
+}
+
+/** The weekly tier that defines a pool's cycle (`agy_gemini_weekly` for Gemini when present). */
+function poolWindowsFor(
+  tiers: QuotaTierInput[],
+  windows: Map<string, TierWindow>,
+): PoolWindow[] {
+  const result: PoolWindow[] = [];
+  for (const pool of ["gemini", "third_party"] as const) {
+    const candidates = tiers.filter(
+      (tier) => tier.name.endsWith("_weekly") && tierBucket(tier.name) === pool,
+    );
+    const known = candidates.filter(
+      (tier) => windows.get(tier.name)?.windowStart != null,
+    );
+    const preferred =
+      known.find((tier) => tier.name === "agy_gemini_weekly") ||
+      known
+        .slice()
+        .sort(
+          (left, right) =>
+            (windows.get(right.name)?.windowStart ?? 0) -
+            (windows.get(left.name)?.windowStart ?? 0),
+        )[0] ||
+      candidates[0];
+    const window = preferred ? windows.get(preferred.name) : undefined;
+    result.push({
+      pool,
+      tierName: preferred?.name ?? null,
+      windowStart: window?.windowStart ?? null,
+      windowEnd: window?.windowEnd ?? null,
+      resetsAt: window?.rolledOver ? null : (preferred?.resetsAt ?? null),
+      rolledOver: window?.rolledOver ?? false,
+    });
+  }
+  return result;
 }
 
 function sanitizeQuotaTiers(value: unknown): QuotaTierInput[] {
@@ -716,14 +1012,28 @@ function sanitizeQuotaTiers(value: unknown): QuotaTierInput[] {
   return tiers;
 }
 
-function currentCycleCutoffForAccount(
+/**
+ * Oldest start among the account's current weekly cycles; anything older belongs to a finished
+ * cycle and is pruned. A cycle whose reset already passed starts at that reset, so stored data
+ * is cleared on schedule even when no fresh snapshot arrived. A weekly tier whose cycle start is
+ * unknown keeps at least the last seven days.
+ */
+async function currentCycleCutoffForAccount(
+  env: DbEnv,
+  accountKey: string,
   latestTiers: QuotaTierInput[] | undefined,
-): number | null {
-  const starts = (latestTiers || [])
-    .filter((tier) => tier.name.endsWith("_weekly"))
-    .map((tier) => weeklyWindowForTier(tier)?.windowStart)
-    .filter((start): start is number => typeof start === "number");
-  return starts.length ? Math.min(...starts) : null;
+  now: number,
+): Promise<number | null> {
+  const weekly = (latestTiers || []).filter((tier) =>
+    tier.name.endsWith("_weekly"),
+  );
+  if (weekly.length === 0) return null;
+  const windows = await resolveTierWindows(env, accountKey, weekly, now);
+  const starts = weekly.map((tier) => {
+    const start = windows.get(tier.name)?.windowStart;
+    return typeof start === "number" ? start : now - 7 * 86400;
+  });
+  return Math.min(...starts);
 }
 
 async function pruneExpiredCycleData(
@@ -868,10 +1178,13 @@ async function handleReport(request: Request, env: DbEnv): Promise<Response> {
   const latestBeforeReport = incomingTiers.length
     ? null
     : await loadLatestQuota(env, accountKey);
-  const cycleCutoff = currentCycleCutoffForAccount(
+  const cycleCutoff = await currentCycleCutoffForAccount(
+    env,
+    accountKey,
     incomingTiers.length ? incomingTiers : latestBeforeReport?.tiers,
+    now,
   );
-  const statements = rawSlices
+  const sanitizedSlices = rawSlices
     .map((slice) =>
       sanitizeSlice(
         slice,
@@ -883,9 +1196,23 @@ async function handleReport(request: Request, env: DbEnv): Promise<Response> {
         now,
       ),
     )
-    .filter((slice): slice is UsageSliceInput => !!slice)
+    .filter((slice): slice is UsageSliceInput => !!slice);
+  const legacyKeys = new Set<string>();
+  const legacyDeletes = sanitizedSlices
+    .filter((slice) => slice.slicePart !== "")
+    .filter((slice) => {
+      const key = slice.dateUtc + "\u0000" + slice.sessionId;
+      if (legacyKeys.has(key)) return false;
+      legacyKeys.add(key);
+      return true;
+    })
+    .map((slice) => deleteLegacySliceStatement(env, slice));
+  const statements = sanitizedSlices
     .filter((slice) => cycleCutoff === null || slice.lastSeenAt >= cycleCutoff)
     .map((slice) => upsertSliceStatement(env, slice, now));
+  if (legacyDeletes.length > 0) {
+    await env.DB.batch(legacyDeletes);
+  }
   const hourlyStatements = (
     Array.isArray(payload.hourlyBuckets)
       ? payload.hourlyBuckets.slice(0, MAX_HOURLY_PER_REPORT)
@@ -948,23 +1275,6 @@ function numberValue(value: unknown): number {
   return Number.isFinite(number) ? number : 0;
 }
 
-function totalsFromRow(row: Record<string, unknown> | undefined): FamilyTotals {
-  const source = row || {};
-  const totals = {
-    requestCount: numberValue(source.request_count),
-    inputTokens: numberValue(source.input_tokens),
-    outputTokens: numberValue(source.output_tokens),
-    cacheReadTokens: numberValue(source.cache_read_tokens),
-    cacheCreationTokens: numberValue(source.cache_creation_tokens),
-    totalTokens: 0,
-    totalCostUsd: numberValue(source.total_cost_usd),
-    quotaDelta5hPct: numberValue(source.quota_delta_5h_pct),
-    quotaDeltaWeeklyPct: numberValue(source.quota_delta_weekly_pct),
-  };
-  totals.totalTokens = totalTokensOf(totals);
-  return totals;
-}
-
 function usageWhere(
   accountKey: string,
   minDateUtc: string | null,
@@ -1011,16 +1321,6 @@ function mergeQuotaDeltas(encoded: unknown): Record<string, number> {
   return merged;
 }
 
-function weeklyWindowForTier(
-  tier: QuotaTierInput,
-): { windowStart: number; windowEnd: number } | null {
-  if (!tier.resetsAt) return null;
-  const parsed = Date.parse(tier.resetsAt);
-  if (!Number.isFinite(parsed)) return null;
-  const windowEnd = Math.floor(parsed / 1000);
-  return { windowStart: windowEnd - 7 * 86400, windowEnd };
-}
-
 function isThirdPartyTier(tierName: string): boolean {
   return /third_party|claude|gpt/.test(tierName);
 }
@@ -1029,65 +1329,39 @@ function tierBucket(tierName: string): "gemini" | "third_party" {
   return isThirdPartyTier(tierName) ? "third_party" : "gemini";
 }
 
-function primaryStatsWindow(
-  tiers: QuotaTierInput[],
-): { windowStart: number; windowEnd: number } | null {
-  const windows = tiers
-    .filter((tier) => tier.name.endsWith("_weekly"))
-    .map((tier) => ({ tier, window: weeklyWindowForTier(tier) }))
-    .filter(
-      (
-        entry,
-      ): entry is {
-        tier: QuotaTierInput;
-        window: { windowStart: number; windowEnd: number };
-      } => entry.window !== null,
-    );
-  const geminiPrimary = windows.find(
-    (entry) => entry.tier.name === "agy_gemini_weekly",
-  );
-  if (geminiPrimary) return geminiPrimary.window;
-  const byWindowStart = (
-    left: {
-      window: { windowStart: number; windowEnd: number };
-    },
-    right: {
-      window: { windowStart: number; windowEnd: number };
-    },
-  ) => left.window.windowStart - right.window.windowStart;
-  const geminiWindows = windows
-    .filter((entry) => tierBucket(entry.tier.name) === "gemini")
-    .sort(byWindowStart);
-  if (geminiWindows.length > 0) return geminiWindows[0].window;
-  const sortedWindows = windows.slice().sort(byWindowStart);
-  return sortedWindows.length > 0 ? sortedWindows[0].window : null;
-}
-
+/**
+ * Rows that draw from a tier's pool inside its current window. Rows of the other pool never
+ * count; unclassified rows are only used when the pool has no classified rows at all.
+ */
 function shareRowsForTierWindow(
-  rows: UsageShareRow[],
+  rows: SliceActivityRow[],
   tierName: string,
   windowStart: number,
-  windowEnd: number,
-): UsageShareRow[] {
+  windowEnd: number | null,
+): SliceActivityRow[] {
   const rowsInWindow = rows.filter(
-    (row) => row.lastSeenAt >= windowStart && row.lastSeenAt < windowEnd,
+    (row) =>
+      row.lastSeenAt >= windowStart &&
+      (windowEnd === null || row.lastSeenAt < windowEnd),
   );
   const bucket = tierBucket(tierName);
-  const bucketRows = rowsInWindow.filter(
-    (row) => modelBucket(row.model) === bucket,
-  );
-  const unknownRows = rowsInWindow.filter(
-    (row) => modelBucket(row.model) === "unknown",
-  );
+  const bucketRows = rowsInWindow.filter((row) => row.pool === bucket);
+  const unknownRows = rowsInWindow.filter((row) => row.pool === "unknown");
   return bucketRows.length > 0 ? bucketRows : unknownRows;
 }
 
-function modelBucket(model: string): "gemini" | "third_party" | "unknown" {
+/**
+ * Pool a model draws from. Names that identify neither pool stay `unknown` so they are never
+ * silently charged to Gemini or Claude/GPT.
+ */
+function modelBucket(model: string): PoolName {
   const normalized = model.trim().toLowerCase();
   if (!normalized || normalized === "unknown") return "unknown";
-  if (normalized.startsWith("gemini") || normalized.startsWith("orchestrator"))
+  if (/claude|gpt|sonnet|opus|haiku|anthropic|openai/.test(normalized))
+    return "third_party";
+  if (normalized.includes("gemini") || normalized.includes("orchestrator"))
     return "gemini";
-  return "third_party";
+  return "unknown";
 }
 
 function parseModelsJson(value: unknown): string[] {
@@ -1221,6 +1495,7 @@ async function loadTimelineActivity(
        COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
        COALESCE(SUM(session_count), 0) AS session_count,
        GROUP_CONCAT(models_json, char(31)) AS models_jsons,
+       GROUP_CONCAT(bucket_usage_json, char(31)) AS bucket_usage_jsons,
        GROUP_CONCAT(DISTINCT account_key) AS account_keys
      FROM usage_hourly
      ${hourlyClause}
@@ -1236,6 +1511,74 @@ async function loadTimelineActivity(
       String(row.member_name || sourceMemberId),
       mergeMap,
     );
+    const models = Array.from(
+      new Set(
+        String(row.models_jsons || "")
+          .split("\u001f")
+          .flatMap((part) => parseModelsJson(part)),
+      ),
+    ).slice(0, 12);
+    const totals: PoolCounters = {
+      requestCount: numberValue(row.request_count),
+      totalTokens:
+        numberValue(row.input_tokens) +
+        numberValue(row.output_tokens) +
+        numberValue(row.cache_read_tokens) +
+        numberValue(row.cache_creation_tokens),
+      totalCostUsd: numberValue(row.total_cost_usd),
+    };
+    // Several accounts can share one (hour, member, device) row; old clients send no split,
+    // so whatever the declared splits do not cover is attributed from the model names.
+    const declared: Partial<Record<PoolName, PoolCounters>> = {};
+    for (const part of String(row.bucket_usage_jsons || "").split("\u001f")) {
+      for (const [pool, counters] of Object.entries(parsePoolCountersJson(part))) {
+        const target = (declared[pool as PoolName] ||= {
+          requestCount: 0,
+          totalTokens: 0,
+          totalCostUsd: 0,
+        });
+        target.requestCount += counters.requestCount;
+        target.totalTokens += counters.totalTokens;
+        target.totalCostUsd += counters.totalCostUsd;
+      }
+    }
+    const declaredValues = Object.values(declared);
+    const residual: PoolCounters = {
+      requestCount: Math.max(
+        0,
+        totals.requestCount -
+          declaredValues.reduce((sum, entry) => sum + entry.requestCount, 0),
+      ),
+      totalTokens: Math.max(
+        0,
+        totals.totalTokens -
+          declaredValues.reduce((sum, entry) => sum + entry.totalTokens, 0),
+      ),
+      totalCostUsd: Math.max(
+        0,
+        totals.totalCostUsd -
+          declaredValues.reduce((sum, entry) => sum + entry.totalCostUsd, 0),
+      ),
+    };
+    const poolUsage = { ...declared };
+    if (
+      residual.requestCount > 0 ||
+      residual.totalTokens > 0 ||
+      residual.totalCostUsd > 0.0000001
+    ) {
+      for (const [pool, counters] of Object.entries(
+        hourlyPoolCounters(models, residual),
+      )) {
+        const target = (poolUsage[pool as PoolName] ||= {
+          requestCount: 0,
+          totalTokens: 0,
+          totalCostUsd: 0,
+        });
+        target.requestCount += counters.requestCount;
+        target.totalTokens += counters.totalTokens;
+        target.totalCostUsd += counters.totalCostUsd;
+      }
+    }
     return {
       memberId: resolved.memberId,
       sourceMemberId,
@@ -1251,13 +1594,8 @@ async function loadTimelineActivity(
       cacheCreationTokens: numberValue(row.cache_creation_tokens),
       totalCostUsd: numberValue(row.total_cost_usd),
       sessionCount: numberValue(row.session_count),
-      models: Array.from(
-        new Set(
-          String(row.models_jsons || "")
-            .split("\u001f")
-            .flatMap((part) => parseModelsJson(part)),
-        ),
-      ).slice(0, 12),
+      models,
+      poolUsage,
       lastSeenAt: numberValue(row.bucket_start) + 3599,
       source: "hourly",
     };
@@ -1275,7 +1613,7 @@ async function loadTimelineActivity(
     sliceClause = "WHERE " + overlapConditions.join(" AND ");
   }
   const sliceRows = await env.DB.prepare(
-    `SELECT member_id, member_name, account_key, device_id, device_name, model, request_count, input_tokens, output_tokens,
+    `SELECT member_id, member_name, account_key, device_id, device_name, model, slice_part, request_count, input_tokens, output_tokens,
        cache_read_tokens, cache_creation_tokens, total_cost_usd, first_seen_at, last_seen_at
      FROM usage_slices
      ${sliceClause}`,
@@ -1314,6 +1652,17 @@ async function loadTimelineActivity(
       totalCostUsd: numberValue(row.total_cost_usd),
       sessionCount: 1,
       models: [String(row.model || "unknown")].filter(Boolean),
+      poolUsage: {
+        [slicePool(String(row.model || "unknown"), String(row.slice_part || ""))]: {
+          requestCount: numberValue(row.request_count),
+          totalTokens:
+            numberValue(row.input_tokens) +
+            numberValue(row.output_tokens) +
+            numberValue(row.cache_read_tokens) +
+            numberValue(row.cache_creation_tokens),
+          totalCostUsd: numberValue(row.total_cost_usd),
+        },
+      },
       lastSeenAt,
       source: "slices_fallback",
     });
@@ -1347,7 +1696,221 @@ function createSummaryMemberShell(
     lastSeenAt: 0,
     weeklyQuotaTiers: [],
     maxWeeklyQuotaUsedPct: 0,
+    poolUsage: emptyPoolUsageMap(),
   };
+}
+
+function addPoolCounters(
+  target: PoolUsageMap,
+  pool: PoolName,
+  counters: PoolCounters,
+): void {
+  target[pool].requestCount += counters.requestCount;
+  target[pool].totalTokens += counters.totalTokens;
+  target[pool].totalCostUsd += counters.totalCostUsd;
+}
+
+function finalizePoolShares(
+  familyPools: PoolUsageMap,
+  members: SummaryMember[],
+): void {
+  for (const member of members) {
+    for (const pool of POOL_NAMES) {
+      const total = familyPools[pool].totalCostUsd;
+      member.poolUsage[pool].costSharePct =
+        total > 0 ? (member.poolUsage[pool].totalCostUsd / total) * 100 : 0;
+    }
+  }
+  for (const pool of POOL_NAMES) {
+    familyPools[pool].costSharePct =
+      familyPools[pool].totalCostUsd > 0 ? 100 : 0;
+  }
+}
+
+function emptyFamilyTotals(): FamilyTotals {
+  return {
+    requestCount: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    totalTokens: 0,
+    totalCostUsd: 0,
+    quotaDelta5hPct: 0,
+    quotaDeltaWeeklyPct: 0,
+  };
+}
+
+function sumTierDeltas(
+  deltas: Record<string, number>,
+  pool: PoolName,
+  suffix: "_weekly" | "_five_hour",
+): number {
+  let total = 0;
+  for (const [tierName, value] of Object.entries(deltas)) {
+    if (!tierName.endsWith(suffix)) continue;
+    if (pool !== "unknown" && tierBucket(tierName) !== pool) continue;
+    total += value;
+  }
+  return total;
+}
+
+async function loadSliceRows(
+  env: DbEnv,
+  clause: string,
+  params: Array<string | number>,
+  mergeMap: Map<string, MemberMergeRule>,
+): Promise<SliceActivityRow[]> {
+  const statement = env.DB.prepare(
+    `SELECT member_id, member_name, account_key, device_id, device_name, session_id, slice_part,
+       model, request_count, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
+       total_cost_usd, quota_delta_5h_pct, quota_delta_weekly_pct, quota_deltas_json,
+       first_seen_at, last_seen_at
+     FROM usage_slices
+     ${clause}`,
+  );
+  const result = await (params.length ? statement.bind(...params) : statement).all<
+    Record<string, unknown>
+  >();
+  return (result.results || []).map((row) => {
+    const sourceMemberId = String(row.member_id || "");
+    const resolved = resolveMemberIdentity(
+      sourceMemberId,
+      String(row.member_name || sourceMemberId),
+      mergeMap,
+    );
+    const model = String(row.model || "unknown");
+    return {
+      memberId: resolved.memberId,
+      sourceMemberId,
+      memberName: resolved.memberName,
+      accountKey: String(row.account_key || ""),
+      deviceId: String(row.device_id || "default"),
+      deviceName: String(row.device_name || ""),
+      sessionId: String(row.session_id || ""),
+      model,
+      pool: slicePool(model, String(row.slice_part || "")),
+      requestCount: numberValue(row.request_count),
+      inputTokens: numberValue(row.input_tokens),
+      outputTokens: numberValue(row.output_tokens),
+      cacheReadTokens: numberValue(row.cache_read_tokens),
+      cacheCreationTokens: numberValue(row.cache_creation_tokens),
+      totalCostUsd: numberValue(row.total_cost_usd),
+      quotaDelta5hPct: numberValue(row.quota_delta_5h_pct),
+      quotaDeltaWeeklyPct: numberValue(row.quota_delta_weekly_pct),
+      quotaDeltas: mergeQuotaDeltas(row.quota_deltas_json),
+      firstSeenAt: numberValue(row.first_seen_at),
+      lastSeenAt: numberValue(row.last_seen_at),
+    };
+  });
+}
+
+/**
+ * Member totals from slice rows. Each pool keeps its own costs, sessions and quota deltas; a
+ * slice's quota deltas only count toward the pool of the tier they were measured on.
+ */
+function aggregateMembersFromSlices(rows: SliceActivityRow[]): {
+  familyTotal: FamilyTotals;
+  familyPools: PoolUsageMap;
+  members: SummaryMember[];
+} {
+  const familyTotal = emptyFamilyTotals();
+  const familyPools = emptyPoolUsageMap();
+  const familySessions: Record<PoolName, Set<string>> = {
+    gemini: new Set(),
+    third_party: new Set(),
+    unknown: new Set(),
+  };
+  const byMember = new Map<
+    string,
+    {
+      member: SummaryMember;
+      sessions: Set<string>;
+      poolSessions: Record<PoolName, Set<string>>;
+      deviceSessions: Map<string, Set<string>>;
+    }
+  >();
+  for (const row of rows) {
+    const tokens = totalTokensOf(row);
+    familyTotal.requestCount += row.requestCount;
+    familyTotal.inputTokens += row.inputTokens;
+    familyTotal.outputTokens += row.outputTokens;
+    familyTotal.cacheReadTokens += row.cacheReadTokens;
+    familyTotal.cacheCreationTokens += row.cacheCreationTokens;
+    familyTotal.totalCostUsd += row.totalCostUsd;
+    familyTotal.quotaDelta5hPct += row.quotaDelta5hPct;
+    familyTotal.quotaDeltaWeeklyPct += row.quotaDeltaWeeklyPct;
+    const counters = {
+      requestCount: row.requestCount,
+      totalTokens: tokens,
+      totalCostUsd: row.totalCostUsd,
+    };
+    addPoolCounters(familyPools, row.pool, counters);
+    const sessionKey = row.sourceMemberId + "\u0000" + row.sessionId;
+    familySessions[row.pool].add(sessionKey);
+    const weeklyDelta = sumTierDeltas(row.quotaDeltas, row.pool, "_weekly");
+    const fiveHourDelta = sumTierDeltas(row.quotaDeltas, row.pool, "_five_hour");
+    familyPools[row.pool].quotaDeltaWeeklyPct += weeklyDelta;
+    familyPools[row.pool].quotaDelta5hPct += fiveHourDelta;
+
+    let entry = byMember.get(row.memberId);
+    if (!entry) {
+      entry = {
+        member: createSummaryMemberShell(row.memberId, row.memberName),
+        sessions: new Set(),
+        poolSessions: { gemini: new Set(), third_party: new Set(), unknown: new Set() },
+        deviceSessions: new Map(),
+      };
+      byMember.set(row.memberId, entry);
+    }
+    const member = entry.member;
+    member.memberName = row.memberName || member.memberName;
+    if (row.accountKey && !member.accountKeys.includes(row.accountKey))
+      member.accountKeys.push(row.accountKey);
+    member.requestCount += row.requestCount;
+    member.inputTokens += row.inputTokens;
+    member.outputTokens += row.outputTokens;
+    member.cacheReadTokens += row.cacheReadTokens;
+    member.cacheCreationTokens += row.cacheCreationTokens;
+    member.totalCostUsd += row.totalCostUsd;
+    member.quotaDelta5hPct += row.quotaDelta5hPct;
+    member.quotaDeltaWeeklyPct += row.quotaDeltaWeeklyPct;
+    member.lastSeenAt = Math.max(member.lastSeenAt, row.lastSeenAt);
+    addPoolCounters(member.poolUsage, row.pool, counters);
+    member.poolUsage[row.pool].quotaDeltaWeeklyPct += weeklyDelta;
+    member.poolUsage[row.pool].quotaDelta5hPct += fiveHourDelta;
+    entry.sessions.add(sessionKey);
+    entry.poolSessions[row.pool].add(sessionKey);
+    const deviceKey = row.sourceMemberId + "\u0000" + row.deviceId;
+    let deviceSessions = entry.deviceSessions.get(deviceKey);
+    if (!deviceSessions) {
+      deviceSessions = new Set();
+      entry.deviceSessions.set(deviceKey, deviceSessions);
+    }
+    const newDeviceSession = !deviceSessions.has(row.sessionId);
+    deviceSessions.add(row.sessionId);
+    addDeviceUsage(member, row.sourceMemberId, row.deviceId, row.deviceName, {
+      requestCount: row.requestCount,
+      totalTokens: tokens,
+      totalCostUsd: row.totalCostUsd,
+      sessionCount: newDeviceSession ? 1 : 0,
+      lastSeenAt: row.lastSeenAt,
+    });
+  }
+  const members: SummaryMember[] = [];
+  for (const entry of byMember.values()) {
+    entry.member.sessionCount = entry.sessions.size;
+    for (const pool of POOL_NAMES) {
+      entry.member.poolUsage[pool].sessionCount = entry.poolSessions[pool].size;
+    }
+    members.push(entry.member);
+  }
+  for (const pool of POOL_NAMES) {
+    familyPools[pool].sessionCount = familySessions[pool].size;
+  }
+  finalizeMemberAggregation(familyTotal, members);
+  finalizePoolShares(familyPools, members);
+  return { familyTotal, familyPools, members };
 }
 
 function addDeviceUsage(
@@ -1419,19 +1982,11 @@ function finalizeMemberAggregation(
 
 function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
   familyTotal: FamilyTotals;
+  familyPools: PoolUsageMap;
   members: SummaryMember[];
 } {
-  const familyTotal: FamilyTotals = {
-    requestCount: 0,
-    inputTokens: 0,
-    outputTokens: 0,
-    cacheReadTokens: 0,
-    cacheCreationTokens: 0,
-    totalTokens: 0,
-    totalCostUsd: 0,
-    quotaDelta5hPct: 0,
-    quotaDeltaWeeklyPct: 0,
-  };
+  const familyTotal = emptyFamilyTotals();
+  const familyPools = emptyPoolUsageMap();
   const byMember = new Map<string, SummaryMember>();
   for (const row of rows) {
     familyTotal.requestCount += row.requestCount;
@@ -1458,6 +2013,10 @@ function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
     member.totalCostUsd += row.totalCostUsd;
     member.sessionCount += row.sessionCount;
     member.lastSeenAt = Math.max(member.lastSeenAt, row.lastSeenAt);
+    for (const [pool, counters] of Object.entries(row.poolUsage)) {
+      addPoolCounters(familyPools, pool as PoolName, counters);
+      addPoolCounters(member.poolUsage, pool as PoolName, counters);
+    }
     addDeviceUsage(member, row.sourceMemberId, row.deviceId, row.deviceName, {
       requestCount: row.requestCount,
       totalTokens: totalTokensOf(row),
@@ -1468,7 +2027,8 @@ function aggregateMembersFromActivity(rows: UsageActivityRow[]): {
   }
   const members = Array.from(byMember.values());
   finalizeMemberAggregation(familyTotal, members);
-  return { familyTotal, members };
+  finalizePoolShares(familyPools, members);
+  return { familyTotal, familyPools, members };
 }
 
 function parseSnapshotRow(
@@ -1616,6 +2176,7 @@ async function loadLatestQuota(
       remainingPct: tier.remainingPct,
       resetsAt: tier.resetsAt,
     })),
+    rolledOverTiers: [],
   };
 }
 
@@ -1636,19 +2197,55 @@ async function buildSummary(
   ]);
   const accountKey = requestedAccountKey || "all";
   const effectiveAccountKey = accountKey || "all";
-  const latestQuota = await loadLatestQuota(env, effectiveAccountKey, mergeMap);
   const now = nowSeconds();
+  const rawLatestQuota = await loadLatestQuota(
+    env,
+    effectiveAccountKey,
+    mergeMap,
+  );
+  const rawTiers = rawLatestQuota?.tiers || [];
+  const tierWindows = await resolveTierWindows(
+    env,
+    effectiveAccountKey,
+    rawTiers,
+    now,
+  );
+  // Quota as it stands now: a pool whose reset time passed is shown as a fresh 0% window even
+  // when nobody reported a new snapshot since the reset.
+  const currentTiers = normalizeTiersForNow(rawTiers, tierWindows);
+  const latestQuota: LatestQuota | null = rawLatestQuota
+    ? {
+        ...rawLatestQuota,
+        tiers: currentTiers,
+        minRemainingPct: currentTiers.length
+          ? Math.min(...currentTiers.map((tier) => tier.remainingPct))
+          : rawLatestQuota.minRemainingPct,
+        rolledOverTiers: rawTiers
+          .filter((tier) => tierWindows.get(tier.name)?.rolledOver)
+          .map((tier) => tier.name),
+      }
+    : null;
+  const poolWindows = poolWindowsFor(rawTiers, tierWindows);
+  const poolCycleStart = (pool: PoolName): number | null =>
+    poolWindows.find(
+      (entry) =>
+        entry.pool === (pool === "third_party" ? "third_party" : "gemini"),
+    )?.windowStart ?? null;
   let minDateUtc = rangeStart(range);
   let minLastSeenAt: number | null = null;
   let windowStart: number | null = null;
   let windowEnd: number | null = null;
   let useHourlyRange = false;
   if (range === "current_week") {
-    const primaryWindow = primaryStatsWindow(latestQuota?.tiers || []);
-    if (primaryWindow) {
-      windowStart = primaryWindow.windowStart;
-      windowEnd = primaryWindow.windowEnd;
-      minLastSeenAt = windowStart;
+    const known = poolWindows.filter((entry) => entry.windowStart !== null);
+    if (known.length > 0) {
+      const primary =
+        known.find((entry) => entry.pool === "gemini") || known[0];
+      windowStart = primary.windowStart;
+      windowEnd = primary.windowEnd ?? now;
+      minLastSeenAt = Math.min(
+        ...known.map((entry) => entry.windowStart as number),
+      );
       minDateUtc = null;
     } else {
       minDateUtc = utcDateDaysAgo(6);
@@ -1694,107 +2291,29 @@ async function buildSummary(
     minDateUtc,
     minLastSeenAt,
   );
-  const bind = (sql: string) => {
-    const statement = env.DB.prepare(sql);
-    return params.length ? statement.bind(...params) : statement;
-  };
 
-  const totalsRow = await bind(
-    `SELECT
-       COALESCE(SUM(request_count), 0) AS request_count,
-       COALESCE(SUM(input_tokens), 0) AS input_tokens,
-       COALESCE(SUM(output_tokens), 0) AS output_tokens,
-       COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
-       COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
-       COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
-       COALESCE(SUM(quota_delta_5h_pct), 0) AS quota_delta_5h_pct,
-       COALESCE(SUM(quota_delta_weekly_pct), 0) AS quota_delta_weekly_pct
-     FROM usage_slices
-     ${clause}`,
-  ).first<Record<string, unknown>>();
-  let familyTotal = totalsFromRow(totalsRow || undefined);
-
-  const memberRows = await bind(
-    `SELECT
-       member_id,
-       device_id,
-       MAX(device_name) AS device_name,
-       MAX(member_name) AS member_name,
-       GROUP_CONCAT(DISTINCT account_key) AS account_keys,
-       COALESCE(SUM(request_count), 0) AS request_count,
-       COALESCE(SUM(input_tokens), 0) AS input_tokens,
-       COALESCE(SUM(output_tokens), 0) AS output_tokens,
-       COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
-       COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
-       COALESCE(SUM(total_cost_usd), 0) AS total_cost_usd,
-       COALESCE(SUM(quota_delta_5h_pct), 0) AS quota_delta_5h_pct,
-       COALESCE(SUM(quota_delta_weekly_pct), 0) AS quota_delta_weekly_pct,
-       COUNT(DISTINCT session_id) AS session_count,
-       COALESCE(MAX(last_seen_at), 0) AS last_seen_at
-     FROM usage_slices
-     ${clause}
-     GROUP BY member_id, device_id
-     ORDER BY total_cost_usd DESC`,
-  ).all<Record<string, unknown>>();
-
-  const membersByCanonical = new Map<string, SummaryMember>();
-  for (const row of memberRows.results || []) {
-    const sourceMemberId = String(row.member_id || "");
-    const resolved = resolveMemberIdentity(
-      sourceMemberId,
-      String(row.member_name || sourceMemberId),
-      mergeMap,
-    );
-    let member = membersByCanonical.get(resolved.memberId);
-    if (!member) {
-      member = createSummaryMemberShell(resolved.memberId, resolved.memberName);
-      membersByCanonical.set(resolved.memberId, member);
-    }
-    const totals = totalsFromRow(row);
-    member.memberName = resolved.memberName || member.memberName;
-    for (const key of String(row.account_keys || "")
-      .split(",")
-      .filter(Boolean)) {
-      if (!member.accountKeys.includes(key)) member.accountKeys.push(key);
-    }
-    member.requestCount += totals.requestCount;
-    member.inputTokens += totals.inputTokens;
-    member.outputTokens += totals.outputTokens;
-    member.cacheReadTokens += totals.cacheReadTokens;
-    member.cacheCreationTokens += totals.cacheCreationTokens;
-    member.totalCostUsd += totals.totalCostUsd;
-    member.quotaDelta5hPct += totals.quotaDelta5hPct;
-    member.quotaDeltaWeeklyPct += totals.quotaDeltaWeeklyPct;
-    member.sessionCount += numberValue(row.session_count);
-    member.lastSeenAt = Math.max(
-      member.lastSeenAt,
-      numberValue(row.last_seen_at),
-    );
-    addDeviceUsage(
-      member,
-      sourceMemberId,
-      String(row.device_id || "default"),
-      String(row.device_name || ""),
-      {
-        requestCount: totals.requestCount,
-        totalTokens: totals.totalTokens,
-        totalCostUsd: totals.totalCostUsd,
-        sessionCount: numberValue(row.session_count),
-        lastSeenAt: numberValue(row.last_seen_at),
-      },
-    );
+  let sliceRows = await loadSliceRows(env, clause, params, mergeMap);
+  if (range === "current_week" && minLastSeenAt !== null) {
+    // Each pool only counts inside its own cycle: Gemini usage from before the Gemini reset is
+    // excluded even while the Claude/GPT cycle (which started earlier) is still running.
+    sliceRows = sliceRows.filter((row) => {
+      const start = poolCycleStart(row.pool) ?? windowStart;
+      return start === null || row.lastSeenAt >= start;
+    });
   }
-  let members = Array.from(membersByCanonical.values());
-  finalizeMemberAggregation(familyTotal, members);
+  const sliceAggregate = aggregateMembersFromSlices(sliceRows);
+  let familyTotal = sliceAggregate.familyTotal;
+  let familyPools = sliceAggregate.familyPools;
+  let members = sliceAggregate.members;
 
   let tlMinBucket: number;
   let tlMaxTs: number;
   if (useHourlyRange && windowStart !== null && windowEnd !== null) {
     tlMinBucket = Math.floor(windowStart / 3600) * 3600;
     tlMaxTs = windowEnd > windowStart ? windowEnd : tlMinBucket + 3600;
-  } else if (range === "current_week" && windowStart !== null) {
-    tlMinBucket = Math.floor(windowStart / 3600) * 3600;
-    tlMaxTs = windowEnd ?? now + 3600;
+  } else if (range === "current_week" && minLastSeenAt !== null) {
+    tlMinBucket = Math.floor(minLastSeenAt / 3600) * 3600;
+    tlMaxTs = now + 3600;
   } else if (minDateUtc) {
     tlMinBucket = Math.floor(Date.parse(minDateUtc + "T00:00:00Z") / 1000);
     tlMaxTs = now + 3600;
@@ -1817,16 +2336,10 @@ async function buildSummary(
   if (useHourlyRange) {
     const aggregated = aggregateMembersFromActivity(activityRows);
     familyTotal = aggregated.familyTotal;
+    familyPools = aggregated.familyPools;
     members = aggregated.members;
   }
 
-  const weeklyTiers = (latestQuota?.tiers || []).filter((tier) =>
-    tier.name.endsWith("_weekly"),
-  );
-  let earliestSnapshotForOverview: {
-    capturedAt: number;
-    tiers: QuotaTierInput[];
-  } | null = null;
   const ultraOverview: UltraOverview = {
     activeMemberCount: members.length,
     reportedAccountCount: accounts.length,
@@ -1835,48 +2348,32 @@ async function buildSummary(
     latestReportedAccount: latestQuota?.accountKey || null,
     cycleTiers: [],
   };
-  if (weeklyTiers.length > 0) {
-    const tierWindows = weeklyTiers.map((tier) => {
-      const parsed = weeklyWindowForTier(tier);
-      const fallbackEnd = now;
-      const windowEnd = parsed?.windowEnd ?? fallbackEnd;
-      const windowStart = parsed?.windowStart ?? windowEnd - 7 * 86400;
-      return { tier, windowStart, windowEnd };
-    });
-    const minimumWindowStart = Math.min(
-      ...tierWindows.map((entry) => entry.windowStart),
-    );
-    const weeklyParams: Array<string | number> = [minimumWindowStart];
-    let weeklyClause = "WHERE last_seen_at >= ?";
-    if (effectiveAccountKey !== "all") {
-      weeklyClause = "WHERE account_key = ? AND last_seen_at >= ?";
-      weeklyParams.unshift(effectiveAccountKey);
-    }
-    const weeklyRows = await env.DB.prepare(
-      `SELECT member_id, member_name, model, total_cost_usd,
-         input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens AS tokens,
-         last_seen_at
-       FROM usage_slices
-       ${weeklyClause}`,
-    )
-      .bind(...weeklyParams)
-      .all<Record<string, unknown>>();
-    const rows: UsageShareRow[] = (weeklyRows.results || []).map((row) => {
-      const rawMemberId = String(row.member_id || "");
-      const resolved = resolveMemberIdentity(
-        rawMemberId,
-        String(row.member_name || rawMemberId),
-        mergeMap,
-      );
+  const weeklyEntries = rawTiers
+    .filter((tier) => tier.name.endsWith("_weekly"))
+    .map((rawTier) => {
+      const window = tierWindows.get(rawTier.name);
+      const current =
+        currentTiers.find((tier) => tier.name === rawTier.name) || rawTier;
+      const tierWindowStart = window?.windowStart ?? now - 7 * 86400;
       return {
-        memberId: resolved.memberId,
-        memberName: resolved.memberName,
-        model: String(row.model || "unknown"),
-        cost: numberValue(row.total_cost_usd),
-        tokens: numberValue(row.tokens),
-        lastSeenAt: numberValue(row.last_seen_at),
+        rawTier,
+        current,
+        windowStart: tierWindowStart,
+        windowEnd: window?.windowEnd ?? null,
+        rolledOver: window?.rolledOver ?? false,
       };
     });
+  if (weeklyEntries.length > 0) {
+    const minimumWindowStart = Math.min(
+      ...weeklyEntries.map((entry) => entry.windowStart),
+    );
+    const shareWhere = usageWhere(effectiveAccountKey, null, minimumWindowStart);
+    const shareSourceRows = await loadSliceRows(
+      env,
+      shareWhere.clause,
+      shareWhere.params,
+      mergeMap,
+    );
 
     const earliestParams: string[] = [];
     let earliestClause = "";
@@ -1891,44 +2388,40 @@ async function buildSummary(
        ORDER BY captured_at ASC, id ASC
        LIMIT 1`,
     );
-    const earliestRow = await (
-      earliestParams.length
-        ? earliestStatement.bind(...earliestParams)
-        : earliestStatement
-    ).first<Record<string, unknown>>();
-    let earliestSnapshot: {
-      capturedAt: number;
-      tiers: QuotaTierInput[];
-    } | null = null;
-    if (earliestRow) {
-      let earliestTiers: QuotaTierInput[] = [];
-      try {
-        earliestTiers = sanitizeQuotaTiers(
-          JSON.parse(String(earliestRow.tiers_json || "[]")),
-        );
-      } catch {
-        earliestTiers = [];
-      }
-      earliestSnapshot = {
-        capturedAt: numberValue(earliestRow.captured_at),
-        tiers: earliestTiers,
-      };
-      earliestSnapshotForOverview = earliestSnapshot;
-    }
-
-    const tierShares = tierWindows.map(
-      ({ tier, windowStart: tierWindowStart, windowEnd: tierWindowEnd }) => ({
-        tier,
-        windowStart: tierWindowStart,
-        windowEnd: tierWindowEnd,
-        shareRows: shareRowsForTierWindow(
-          rows,
-          tier.name,
-          tierWindowStart,
-          tierWindowEnd,
-        ),
-      }),
+    const earliestSnapshot = parseSnapshotRow(
+      await (
+        earliestParams.length
+          ? earliestStatement.bind(...earliestParams)
+          : earliestStatement
+      ).first<Record<string, unknown>>(),
     );
+    // Usage already on the meter when tracking began is not split among members.
+    const baselineFor = (rawTier: QuotaTierInput, tierWindowStart: number) => {
+      const trackingBeforeWindow =
+        earliestSnapshot !== null && earliestSnapshot.capturedAt < tierWindowStart;
+      if (trackingBeforeWindow) return 0;
+      const match = earliestSnapshot?.tiers.find(
+        (candidate) =>
+          candidate.name === rawTier.name &&
+          (!candidate.resetsAt ||
+            !rawTier.resetsAt ||
+            candidate.resetsAt === rawTier.resetsAt),
+      );
+      return match?.utilization ?? 0;
+    };
+
+    const tierShares = weeklyEntries.map((entry) => ({
+      ...entry,
+      baselineUsedPct: entry.rolledOver
+        ? 0
+        : baselineFor(entry.rawTier, entry.windowStart),
+      shareRows: shareRowsForTierWindow(
+        shareSourceRows,
+        entry.rawTier.name,
+        entry.windowStart,
+        entry.windowEnd,
+      ),
+    }));
     if (range === "current_week") {
       const shellIds = new Set(members.map((member) => member.memberId));
       for (const { shareRows } of tierShares) {
@@ -1941,50 +2434,40 @@ async function buildSummary(
     }
 
     for (const {
-      tier,
+      current,
       windowStart: tierWindowStart,
+      baselineUsedPct,
       shareRows,
     } of tierShares) {
-      const totalCost = shareRows.reduce((sum, row) => sum + row.cost, 0);
-      const totalTokens = shareRows.reduce((sum, row) => sum + row.tokens, 0);
+      const totalCost = shareRows.reduce((sum, row) => sum + row.totalCostUsd, 0);
+      const totalTokens = shareRows.reduce(
+        (sum, row) => sum + totalTokensOf(row),
+        0,
+      );
+      const trackedUsedPct = clampPct(
+        Math.max(0, current.utilization - baselineUsedPct),
+      );
       for (const member of members) {
-        const mine = shareRows.filter(
-          (row) => row.memberId === member.memberId,
+        const mine = shareRows.filter((row) => row.memberId === member.memberId);
+        const memberCost = mine.reduce((sum, row) => sum + row.totalCostUsd, 0);
+        const memberTokens = mine.reduce(
+          (sum, row) => sum + totalTokensOf(row),
+          0,
         );
-        const memberCost = mine.reduce((sum, row) => sum + row.cost, 0);
-        const memberTokens = mine.reduce((sum, row) => sum + row.tokens, 0);
         const share =
           totalCost > 0
             ? memberCost / totalCost
             : totalTokens > 0
               ? memberTokens / totalTokens
               : 0;
-        const trackingBeforeWindow =
-          earliestSnapshot !== null &&
-          earliestSnapshot.capturedAt < tierWindowStart;
-        const earliestMatchingTier = trackingBeforeWindow
-          ? null
-          : earliestSnapshot?.tiers.find(
-              (candidate) =>
-                candidate.name === tier.name &&
-                (!candidate.resetsAt ||
-                  !tier.resetsAt ||
-                  candidate.resetsAt === tier.resetsAt),
-            );
-        const baselineUsedPct = trackingBeforeWindow
-          ? 0
-          : (earliestMatchingTier?.utilization ?? 0);
-        const trackedUsedPct = clampPct(
-          Math.max(0, tier.utilization - baselineUsedPct),
-        );
         member.weeklyQuotaTiers.push({
-          tierName: tier.name,
-          accountUsedPct: tier.utilization,
+          tierName: current.name,
+          accountUsedPct: current.utilization,
           baselineUsedPct,
           trackedUsedPct,
           memberUsedPct: clampPct(trackedUsedPct * share),
           memberSharePct: share * 100,
-          resetsAt: tier.resetsAt,
+          resetsAt: current.resetsAt,
           windowStart: tierWindowStart,
         });
       }
@@ -1995,38 +2478,23 @@ async function buildSummary(
         ...member.weeklyQuotaTiers.map((tier) => tier.memberUsedPct),
       );
     }
-    ultraOverview.cycleTiers = tierWindows.map(
-      ({ tier, windowStart: tierWindowStart, windowEnd: tierWindowEnd }) => {
-        const trackingBeforeWindow =
-          earliestSnapshotForOverview !== null &&
-          earliestSnapshotForOverview.capturedAt < tierWindowStart;
-        const earliestMatchingTier = trackingBeforeWindow
-          ? null
-          : earliestSnapshotForOverview?.tiers.find(
-              (candidate) =>
-                candidate.name === tier.name &&
-                (!candidate.resetsAt ||
-                  !tier.resetsAt ||
-                  candidate.resetsAt === tier.resetsAt),
-            );
-        const baselineUsedPct = trackingBeforeWindow
-          ? 0
-          : (earliestMatchingTier?.utilization ?? 0);
-        return {
-          tierName: tier.name,
-          accountUsedPct: tier.utilization,
-          remainingPct: tier.remainingPct,
-          baselineUsedPct,
-          trackedUsedPct: clampPct(
-            Math.max(0, tier.utilization - baselineUsedPct),
-          ),
-          resetsAt: tier.resetsAt,
-          windowStart: tierWindowStart,
-          windowEnd: tierWindowEnd,
-        };
-      },
-    );
+    ultraOverview.cycleTiers = tierShares.map((entry) => ({
+      tierName: entry.current.name,
+      accountUsedPct: entry.current.utilization,
+      remainingPct: entry.current.remainingPct,
+      baselineUsedPct: entry.baselineUsedPct,
+      trackedUsedPct: clampPct(
+        Math.max(0, entry.current.utilization - entry.baselineUsedPct),
+      ),
+      resetsAt: entry.current.resetsAt,
+      windowStart: entry.windowStart,
+      windowEnd: entry.windowEnd,
+      rolledOver: entry.rolledOver,
+    }));
   }
+  ultraOverview.activeMemberCount = members.filter(
+    (member) => member.requestCount > 0,
+  ).length;
 
   const normalizedInputMemberId = normalizeKey(memberId);
   const normalizedMemberId = normalizedInputMemberId
@@ -2067,6 +2535,7 @@ async function buildSummary(
        MAX(device_name) AS device_name,
        MAX(member_name) AS member_name,
        session_id,
+       slice_part,
        MAX(model) AS model,
        COALESCE(SUM(request_count), 0) AS request_count,
        COALESCE(SUM(input_tokens), 0) AS input_tokens,
@@ -2080,7 +2549,7 @@ async function buildSummary(
        COALESCE(MAX(last_seen_at), 0) AS last_seen_at
      FROM usage_slices
      ${sessionClause}
-     GROUP BY member_id, device_id, session_id
+     GROUP BY member_id, device_id, session_id, slice_part
      ORDER BY last_seen_at DESC`,
   );
   const sessionRows = await (
@@ -2089,36 +2558,68 @@ async function buildSummary(
       : sessionStatement
   ).all<Record<string, unknown>>();
 
-  const sessions: SummarySession[] = (sessionRows.results || [])
-    .map((row) => {
-      const inputTokens = numberValue(row.input_tokens);
-      const outputTokens = numberValue(row.output_tokens);
-      const cacheReadTokens = numberValue(row.cache_read_tokens);
-      const cacheCreationTokens = numberValue(row.cache_creation_tokens);
-      const sourceMemberId = String(row.member_id || "");
-      const resolved = resolveMemberIdentity(
-        sourceMemberId,
-        String(row.member_name || sourceMemberId),
-        mergeMap,
-      );
-      return {
-        sessionId: String(row.session_id || ""),
-        memberId: resolved.memberId,
-        memberName: resolved.memberName,
-        sourceMemberId,
-        deviceId: String(row.device_id || "default"),
-        deviceName: String(row.device_name || ""),
-        model: String(row.model || "unknown"),
-        requestCount: numberValue(row.request_count),
-        totalTokens:
-          inputTokens + outputTokens + cacheReadTokens + cacheCreationTokens,
-        totalCostUsd: numberValue(row.total_cost_usd),
-        quotaDelta5hPct: numberValue(row.quota_delta_5h_pct),
-        quotaDeltaWeeklyPct: numberValue(row.quota_delta_weekly_pct),
-        quotaDeltas: mergeQuotaDeltas(row.quota_deltas_jsons),
-        lastSeenAt: numberValue(row.last_seen_at),
-      };
-    })
+  // One row per (session, pool): a session that used both Gemini and Claude/GPT shows twice.
+  const sessionsByKey = new Map<string, SummarySession>();
+  for (const row of sessionRows.results || []) {
+    const inputTokens = numberValue(row.input_tokens);
+    const outputTokens = numberValue(row.output_tokens);
+    const cacheReadTokens = numberValue(row.cache_read_tokens);
+    const cacheCreationTokens = numberValue(row.cache_creation_tokens);
+    const sourceMemberId = String(row.member_id || "");
+    const resolved = resolveMemberIdentity(
+      sourceMemberId,
+      String(row.member_name || sourceMemberId),
+      mergeMap,
+    );
+    const model = String(row.model || "unknown");
+    const pool = slicePool(model, String(row.slice_part || ""));
+    const lastSeenAt = numberValue(row.last_seen_at);
+    if (range === "current_week" && minLastSeenAt !== null) {
+      const start = poolCycleStart(pool) ?? windowStart;
+      if (start !== null && lastSeenAt < start) continue;
+    }
+    const sessionId = String(row.session_id || "");
+    const deviceId = String(row.device_id || "default");
+    const key = [sourceMemberId, deviceId, sessionId, pool].join("\u0000");
+    const quotaDeltas = mergeQuotaDeltas(row.quota_deltas_jsons);
+    const existing = sessionsByKey.get(key);
+    if (existing) {
+      existing.requestCount += numberValue(row.request_count);
+      existing.totalTokens +=
+        inputTokens + outputTokens + cacheReadTokens + cacheCreationTokens;
+      existing.totalCostUsd += numberValue(row.total_cost_usd);
+      existing.quotaDelta5hPct += numberValue(row.quota_delta_5h_pct);
+      existing.quotaDeltaWeeklyPct += numberValue(row.quota_delta_weekly_pct);
+      for (const [tier, value] of Object.entries(quotaDeltas)) {
+        existing.quotaDeltas[tier] = (existing.quotaDeltas[tier] || 0) + value;
+      }
+      if (lastSeenAt > existing.lastSeenAt) {
+        existing.lastSeenAt = lastSeenAt;
+        existing.model = model;
+      }
+      continue;
+    }
+    sessionsByKey.set(key, {
+      sessionId,
+      memberId: resolved.memberId,
+      memberName: resolved.memberName,
+      sourceMemberId,
+      deviceId,
+      deviceName: String(row.device_name || ""),
+      model,
+      pool,
+      requestCount: numberValue(row.request_count),
+      totalTokens:
+        inputTokens + outputTokens + cacheReadTokens + cacheCreationTokens,
+      totalCostUsd: numberValue(row.total_cost_usd),
+      quotaDelta5hPct: numberValue(row.quota_delta_5h_pct),
+      quotaDeltaWeeklyPct: numberValue(row.quota_delta_weekly_pct),
+      quotaDeltas,
+      lastSeenAt,
+    });
+  }
+  const sessions: SummarySession[] = Array.from(sessionsByKey.values())
+    .sort((left, right) => right.lastSeenAt - left.lastSeenAt)
     .filter((session) => scopeAll || session.memberId === normalizedMemberId)
     .slice(0, 50);
 
@@ -2141,6 +2642,8 @@ async function buildSummary(
     range,
     generatedAt: nowSeconds(),
     familyTotal,
+    familyTotalByPool: familyPools,
+    poolWindows,
     members,
     myUsage,
     sessions,
@@ -2409,6 +2912,12 @@ const HTML = `<!doctype html>
     .timeline-segment { height: 100%; min-width: 2px; }
     .timeline-members { display: flex; flex-wrap: wrap; gap: 6px; }
     .fallback-badge { color: var(--amber); font-size: 11px; margin-left: 4px; }
+    .pool-badge { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 650; }
+    .pool-gemini { background: rgba(37, 99, 235, 0.13); color: #2563eb; }
+    .pool-third_party { background: rgba(217, 119, 6, 0.15); color: #c2410c; }
+    .pool-unknown { background: var(--accent-soft); color: var(--muted); }
+    .strip-title { font-size: 13px; font-weight: 700; margin: 0 0 6px; }
+    .member-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
     @media (max-width: 760px) { .timeline-row { grid-template-columns: 1fr; } }
     @media (max-width: 940px) {
       .auth { grid-template-columns: 1fr 1fr; }
@@ -2494,7 +3003,7 @@ const HTML = `<!doctype html>
       <div class="panel table-wrap">
         <table>
           <thead><tr>
-            <th>成员</th><th class="numeric">费用</th><th>占比</th><th class="numeric">Token</th><th class="numeric">会话数</th><th class="numeric">5h 额度</th><th class="numeric">周额度</th><th class="numeric">本周额度已用</th><th>最近活跃</th>
+            <th>成员</th><th class="numeric">Gemini 费用</th><th class="numeric">Claude / GPT 费用</th><th>总费用占比</th><th class="numeric">Token</th><th class="numeric">会话数</th><th class="numeric">Gemini 周额度已用</th><th class="numeric">Claude / GPT 周额度已用</th><th>最近活跃</th>
           </tr></thead>
           <tbody id="memberRows"></tbody>
         </table>
@@ -2523,7 +3032,7 @@ const HTML = `<!doctype html>
       <div class="panel table-wrap">
         <table>
           <thead><tr>
-            <th>会话</th><th>成员</th><th>模型</th><th class="numeric">Token</th><th class="numeric">费用</th><th class="numeric">5h %</th><th class="numeric">周 %</th><th>最后活跃</th>
+            <th>会话</th><th>成员</th><th>额度池</th><th>模型</th><th class="numeric">Token</th><th class="numeric">费用</th><th class="numeric">5h %</th><th class="numeric">周 %</th><th>最后活跃</th>
           </tr></thead>
           <tbody id="sessionRows"></tbody>
         </table>
@@ -2631,9 +3140,11 @@ const HTML = `<!doctype html>
         container.appendChild(card("配额快照", "暂无", "等待第一位成员上报配额"));
         return;
       }
+      var rolledOver = latestQuota.rolledOverTiers || [];
       latestQuota.tiers.forEach(function(tier) {
         var remaining = Number(tier.remainingPct) || 0;
-        var node = card(tierName(tier.name), fmtPct(remaining), "已用 " + fmtPct(tier.utilization) + " · " + resetCountdown(tier.resetsAt));
+        var resetText = rolledOver.indexOf(tier.name) >= 0 ? "已过重置时间，已清零" : resetCountdown(tier.resetsAt);
+        var node = card(tierName(tier.name), fmtPct(remaining), "已用 " + fmtPct(tier.utilization) + " · " + resetText);
         node.appendChild(meter(remaining));
         container.appendChild(node);
       });
@@ -2645,23 +3156,69 @@ const HTML = `<!doctype html>
       var mine = data.myUsage;
       var overview = data.ultraOverview || {};
       var tiers = overview.cycleTiers || [];
-      var gemini = tiers.filter(function(tier) { return !/third_party|claude|gpt/.test(tier.tierName); })[0];
-      var third = tiers.filter(function(tier) { return /third_party|claude|gpt/.test(tier.tierName); })[0];
-      container.appendChild(card("Ultra 周期总费用", fmtCost(total.totalCostUsd), fmtInt(total.requestCount) + " 次请求 · " + fmtInt(overview.activeMemberCount || (data.members || []).length) + " 位活跃成员"));
-      container.appendChild(card("Ultra 周期总 Token", fmtInt(total.totalTokens), "输入 " + fmtInt(total.inputTokens) + " · 输出 " + fmtInt(total.outputTokens)));
-      container.appendChild(card("Gemini 每周 Ultra 总览", gemini ? "已用 " + fmtPct(gemini.accountUsedPct) + " / 剩 " + fmtPct(gemini.remainingPct) : "—", gemini ? "接入前基线 " + fmtPct(gemini.baselineUsedPct) + " · 本周期净增 " + fmtPct(gemini.trackedUsedPct) + " · " + resetCountdown(gemini.resetsAt) : "等待配额上报"));
-      container.appendChild(card("Claude / GPT 每周 Ultra 总览", third ? "已用 " + fmtPct(third.accountUsedPct) + " / 剩 " + fmtPct(third.remainingPct) : (mine ? fmtPct(mine.maxWeeklyQuotaUsedPct) : "—"), third ? "接入前基线 " + fmtPct(third.baselineUsedPct) + " · 本周期净增 " + fmtPct(third.trackedUsedPct) + " · " + resetCountdown(third.resetsAt) : (mine ? "我的费用 " + fmtCost(mine.totalCostUsd) + " · 占比 " + fmtPct(mine.costSharePct) : "等待配额上报")));
+      var gemini = tiers.filter(function(tier) { return !isThirdPartyTierName(tier.tierName); })[0];
+      var third = tiers.filter(function(tier) { return isThirdPartyTierName(tier.tierName); })[0];
+      var pools = data.familyTotalByPool || {};
+      var geminiUsage = pools.gemini || {};
+      var thirdUsage = pools.third_party || {};
+      var unknownUsage = pools.unknown || {};
+      var activeText = fmtInt(overview.activeMemberCount || 0) + " 位活跃成员";
+      var unknownText = (Number(unknownUsage.totalCostUsd) || 0) > 0 ? " · 另有未识别模型 " + fmtCost(unknownUsage.totalCostUsd) : "";
+      container.appendChild(card("Gemini 周期费用", fmtCost(geminiUsage.totalCostUsd), fmtInt(geminiUsage.requestCount) + " 次请求 · " + fmtInt(geminiUsage.sessionCount) + " 个会话 · " + poolWindowText(data, "gemini")));
+      container.appendChild(card("Claude / GPT 周期费用", fmtCost(thirdUsage.totalCostUsd), fmtInt(thirdUsage.requestCount) + " 次请求 · " + fmtInt(thirdUsage.sessionCount) + " 个会话 · " + poolWindowText(data, "third_party")));
+      container.appendChild(quotaOverviewCard("Gemini 每周 Ultra 总览", gemini, activeText + unknownText));
+      container.appendChild(quotaOverviewCard("Claude / GPT 每周 Ultra 总览", third, "合计 " + fmtCost(total.totalCostUsd) + " · " + fmtInt(total.totalTokens) + " Token" + (mine ? " · 我的费用 " + fmtCost(mine.totalCostUsd) : "")));
+    }
+    function isThirdPartyTierName(name) { return /third_party|claude|gpt/.test(String(name || "")); }
+    function poolLabel(pool) {
+      if (pool === "gemini") return "Gemini";
+      if (pool === "third_party") return "Claude / GPT";
+      return "未识别";
+    }
+    function poolWindowText(data, pool) {
+      if (data.range !== "current_week") return "所选时段";
+      var window = (data.poolWindows || []).filter(function(entry) { return entry.pool === pool; })[0];
+      if (!window || !window.windowStart) return "周期未知";
+      if (window.rolledOver) return "已于 " + fmtTime(window.windowStart) + " 重置，新周期未开始计时";
+      return fmtTime(window.windowStart) + " 起";
+    }
+    function quotaOverviewCard(label, tier, extra) {
+      if (!tier) return card(label, "—", "等待配额上报" + (extra ? " · " + extra : ""));
+      var value = "已用 " + fmtPct(tier.accountUsedPct) + " / 剩 " + fmtPct(tier.remainingPct);
+      var note = tier.rolledOver
+        ? "已重置清零，等待新周期首次使用 · " + extra
+        : "接入前基线 " + fmtPct(tier.baselineUsedPct) + " · 本周期净增 " + fmtPct(tier.trackedUsedPct) + " · " + resetCountdown(tier.resetsAt) + " · " + extra;
+      return card(label, value, note);
     }
     function tdNumeric(text) {
       var td = el("td", "numeric", text);
       return td;
     }
-    var memberPalette = ["#5268dc", "#18a058", "#d99000", "#d64545", "#8b5cf6", "#0891b2", "#db2777", "#64748b"];
-    function memberColor(memberId, index) {
-      var key = String(memberId || "");
-      var hash = 0;
-      for (var i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-      return memberPalette[(hash + (Number(index) || 0)) % memberPalette.length];
+    // One distinct color per member for the whole page: every member ID seen in the response is
+    // sorted and takes the next palette slot; past the palette, golden-angle hues keep them apart.
+    var memberPalette = ["#4f6bed", "#16a34a", "#ea580c", "#db2777", "#0891b2", "#9333ea", "#ca8a04", "#dc2626", "#0d9488", "#7c3aed", "#65a30d", "#c026d3"];
+    var memberColors = {};
+    function assignMemberColors(data) {
+      var ids = {};
+      (data.members || []).forEach(function(member) { ids[member.memberId] = true; });
+      (data.timeline || []).forEach(function(bucket) {
+        (bucket.members || []).forEach(function(member) { ids[member.memberId] = true; });
+      });
+      (data.sessions || []).forEach(function(session) { ids[session.memberId] = true; });
+      memberColors = {};
+      Object.keys(ids).filter(Boolean).sort().forEach(function(id, index) {
+        memberColors[id] = index < memberPalette.length
+          ? memberPalette[index]
+          : "hsl(" + Math.round((index * 137.508) % 360) + ", 62%, 48%)";
+      });
+    }
+    function memberColor(memberId) {
+      return memberColors[String(memberId || "")] || "var(--muted)";
+    }
+    function memberDot(memberId) {
+      var dot = el("span", "member-dot");
+      dot.style.background = memberColor(memberId);
+      return dot;
     }
     function localInputValue(date) {
       function pad(value) { return String(value).padStart(2, "0"); }
@@ -2704,9 +3261,9 @@ const HTML = `<!doctype html>
           if (memberIds.indexOf(member.memberId) < 0) memberIds.push(member.memberId);
         });
       });
-      memberIds.forEach(function(id, index) {
+      memberIds.sort().forEach(function(id) {
         var pill = el("span", "legend-pill", "● " + id);
-        pill.style.color = memberColor(id, index);
+        pill.style.color = memberColor(id);
         legend.appendChild(pill);
       });
       var maxCost = Math.max.apply(null, [0].concat(buckets.map(function(bucket) { return Number(bucket.totalCostUsd) || 0; })));
@@ -2724,7 +3281,7 @@ const HTML = `<!doctype html>
         (bucket.members || []).forEach(function(member) {
           var segment = document.createElement("span");
           segment.className = "timeline-segment";
-          segment.style.background = memberColor(member.memberId, memberIds.indexOf(member.memberId));
+          segment.style.background = memberColor(member.memberId);
           segment.style.width = totalCost > 0 ? Math.max(2, ((Number(member.totalCostUsd) || 0) / totalCost) * 100) + "%" : "2px";
           bar.appendChild(segment);
         });
@@ -2733,7 +3290,7 @@ const HTML = `<!doctype html>
         (bucket.members || []).forEach(function(member) {
           var share = totalCost > 0 ? ((Number(member.totalCostUsd) || 0) / totalCost) * 100 : 0;
           var pill = el("span", "member-pill", "● " + (member.memberName || member.memberId) + " " + fmtCost(member.totalCostUsd) + " (" + share.toFixed(0) + "%) · " + fmtInt(member.requestCount) + "次");
-          pill.style.color = memberColor(member.memberId, memberIds.indexOf(member.memberId));
+          pill.style.color = memberColor(member.memberId);
           if (bucket.source === "slices_fallback") pill.appendChild(el("span", "fallback-badge", "会话推算"));
           pills.appendChild(pill);
         });
@@ -2749,7 +3306,9 @@ const HTML = `<!doctype html>
       byId("memberEmpty").hidden = members.length > 0;
       members.forEach(function(member) {
         var tr = document.createElement("tr");
-        var memberNameCell = el("td", "member-name", member.memberName || member.memberId);
+        var memberNameCell = el("td", "member-name");
+        memberNameCell.appendChild(memberDot(member.memberId));
+        memberNameCell.appendChild(document.createTextNode(member.memberName || member.memberId));
         if (member.accountKeys && member.accountKeys.length) {
           var accountSub = el("div", "subtle", member.accountKeys.join(" · "));
           accountSub.style.fontSize = "11px";
@@ -2771,36 +3330,73 @@ const HTML = `<!doctype html>
           memberNameCell.appendChild(deviceSub);
         }
         tr.appendChild(memberNameCell);
-        tr.appendChild(tdNumeric(fmtCost(member.totalCostUsd)));
+        var pools = member.poolUsage || {};
+        tr.appendChild(poolCostCell(pools.gemini));
+        tr.appendChild(poolCostCell(pools.third_party, pools.unknown));
         var share = document.createElement("td");
         share.appendChild(el("div", "", fmtPct(member.costSharePct)));
         share.appendChild(smallMeter(member.costSharePct));
         tr.appendChild(share);
         tr.appendChild(tdNumeric(fmtInt(member.totalTokens)));
         tr.appendChild(tdNumeric(fmtInt(member.sessionCount)));
-        tr.appendChild(tdNumeric(fmtPct(member.quotaDelta5hPct)));
-        tr.appendChild(tdNumeric(fmtPct(member.quotaDeltaWeeklyPct)));
-        var weekly = document.createElement("td");
-        weekly.className = "numeric";
-        weekly.appendChild(el("div", "", fmtPct(member.maxWeeklyQuotaUsedPct)));
-        if ((member.maxWeeklyQuotaUsedPct || 0) >= 20) {
-          var cap = el("span", "", "≥20%");
-          cap.style.color = "var(--red)";
-          cap.style.fontWeight = "700";
-          weekly.appendChild(cap);
-        }
-        if (member.weeklyQuotaTiers && member.weeklyQuotaTiers.length > 0) {
-          var detail = member.weeklyQuotaTiers.map(function(tier) {
-            return (/third_party|claude|gpt/.test(tier.tierName) ? "3P" : "Gemini") + " " + fmtPct(tier.memberUsedPct);
-          }).join(" · ");
-          var sub = el("div", "subtle", detail);
-          sub.style.fontSize = "11px";
-          weekly.appendChild(sub);
-        }
-        tr.appendChild(weekly);
+        tr.appendChild(poolQuotaCell(memberPoolTier(member, "gemini"), pools.gemini));
+        tr.appendChild(poolQuotaCell(memberPoolTier(member, "third_party"), pools.third_party));
         tr.appendChild(el("td", "", fmtTime(member.lastSeenAt)));
         body.appendChild(tr);
       });
+    }
+    function poolCostCell(usage, unknownUsage) {
+      usage = usage || {};
+      var td = el("td", "numeric");
+      td.appendChild(el("div", "", fmtCost(usage.totalCostUsd)));
+      var parts = [fmtInt(usage.requestCount) + " 次", "占该池 " + fmtPct(usage.costSharePct)];
+      var sub = el("div", "subtle", parts.join(" · "));
+      sub.style.fontSize = "11px";
+      td.appendChild(sub);
+      if (unknownUsage && (Number(unknownUsage.totalCostUsd) || 0) > 0) {
+        var unknownSub = el("div", "subtle", "未识别模型 " + fmtCost(unknownUsage.totalCostUsd));
+        unknownSub.style.fontSize = "11px";
+        td.appendChild(unknownSub);
+      }
+      return td;
+    }
+    function memberPoolTier(member, pool) {
+      var tiers = (member.weeklyQuotaTiers || []).filter(function(tier) {
+        return (pool === "third_party") === isThirdPartyTierName(tier.tierName);
+      });
+      return tiers.filter(function(tier) { return tier.tierName === "agy_gemini_weekly"; })[0] || tiers[0] || null;
+    }
+    function poolQuotaCell(tier, usage) {
+      var td = el("td", "numeric");
+      if (!tier) {
+        td.appendChild(el("div", "", "—"));
+        return td;
+      }
+      td.appendChild(el("div", "", fmtPct(tier.memberUsedPct)));
+      if ((Number(tier.memberUsedPct) || 0) >= 20) {
+        var cap = el("span", "", "≥20%");
+        cap.style.color = "var(--red)";
+        cap.style.fontWeight = "700";
+        td.appendChild(cap);
+      }
+      var weeklyDelta = usage ? Number(usage.quotaDeltaWeeklyPct) || 0 : 0;
+      var sub = el("div", "subtle", "分摊 " + fmtPct(tier.memberSharePct) + " · 会话实测 " + fmtPct(weeklyDelta));
+      sub.style.fontSize = "11px";
+      td.appendChild(sub);
+      return td;
+    }
+    function poolBadge(pool) {
+      return el("span", "pool-badge pool-" + (pool || "unknown"), poolLabel(pool || "unknown"));
+    }
+    function sessionPoolDelta(session, suffix) {
+      var deltas = session.quotaDeltas || {};
+      var total = 0;
+      Object.keys(deltas).forEach(function(name) {
+        if (name.slice(-suffix.length) !== suffix) return;
+        if (session.pool !== "unknown" && (session.pool === "third_party") !== isThirdPartyTierName(name)) return;
+        total += Number(deltas[name]) || 0;
+      });
+      return total;
     }
     function renderSessions(sessions) {
       var body = byId("sessionRows");
@@ -2811,7 +3407,9 @@ const HTML = `<!doctype html>
         var id = el("td", "", shortSession(session.sessionId || ""));
         id.title = session.sessionId || "";
         tr.appendChild(id);
-        var sessionMemberCell = el("td", "", session.memberName || session.memberId);
+        var sessionMemberCell = el("td", "");
+        sessionMemberCell.appendChild(memberDot(session.memberId));
+        sessionMemberCell.appendChild(document.createTextNode(session.memberName || session.memberId));
         var sessionDeviceLabel = session.deviceName || (session.deviceId && session.deviceId !== "default" ? session.deviceId : "") || (session.sourceMemberId && session.sourceMemberId !== session.memberId ? session.sourceMemberId : "");
         if (sessionDeviceLabel) {
           var sessionDeviceSub = el("div", "subtle", sessionDeviceLabel);
@@ -2819,11 +3417,14 @@ const HTML = `<!doctype html>
           sessionMemberCell.appendChild(sessionDeviceSub);
         }
         tr.appendChild(sessionMemberCell);
+        var poolCell = el("td", "");
+        poolCell.appendChild(poolBadge(session.pool));
+        tr.appendChild(poolCell);
         tr.appendChild(el("td", "", session.model || "unknown"));
         tr.appendChild(tdNumeric(fmtInt(session.totalTokens)));
         tr.appendChild(tdNumeric(fmtCost(session.totalCostUsd)));
-        tr.appendChild(tdNumeric(fmtPct(session.quotaDelta5hPct)));
-        tr.appendChild(tdNumeric(fmtPct(session.quotaDeltaWeeklyPct)));
+        tr.appendChild(tdNumeric(fmtPct(sessionPoolDelta(session, "_five_hour"))));
+        tr.appendChild(tdNumeric(fmtPct(sessionPoolDelta(session, "_weekly"))));
         tr.appendChild(el("td", "", fmtTime(session.lastSeenAt)));
         body.appendChild(tr);
       });
@@ -2918,7 +3519,44 @@ const HTML = `<!doctype html>
       }
     }
 
+    function renderPoolStrip(container, members, pool, title) {
+      var withUsage = members.filter(function(member) {
+        var usage = (member.poolUsage || {})[pool] || {};
+        var tier = memberPoolTier(member, pool);
+        return (Number(usage.totalCostUsd) || 0) > 0 || (tier && Number(tier.memberUsedPct) > 0);
+      });
+      if (!withUsage.length) return;
+      var block = el("div");
+      block.style.marginBottom = "12px";
+      block.appendChild(el("div", "strip-title", title));
+      var total = withUsage.reduce(function(sum, member) { return sum + (Number(((member.poolUsage || {})[pool] || {}).totalCostUsd) || 0); }, 0);
+      var bar = el("div", "timeline-bar");
+      bar.style.width = "100%";
+      withUsage.forEach(function(member) {
+        var cost = Number(((member.poolUsage || {})[pool] || {}).totalCostUsd) || 0;
+        var seg = document.createElement("span");
+        seg.className = "timeline-segment";
+        seg.style.background = memberColor(member.memberId);
+        seg.style.width = total > 0 ? Math.max(2, cost / total * 100) + "%" : "2px";
+        seg.title = (member.memberName || member.memberId) + " " + fmtCost(cost);
+        bar.appendChild(seg);
+      });
+      block.appendChild(bar);
+      var pills = el("div", "timeline-members");
+      pills.style.marginTop = "7px";
+      withUsage.forEach(function(member) {
+        var usage = (member.poolUsage || {})[pool] || {};
+        var tier = memberPoolTier(member, pool);
+        var used = tier ? Number(tier.memberUsedPct) || 0 : 0;
+        var pill = el("span", "member-pill", "● " + (member.memberName || member.memberId) + " · " + fmtCost(usage.totalCostUsd) + "（" + fmtPct(usage.costSharePct) + "）· 本周期已用 " + fmtPct(used) + " / 20%");
+        pill.style.color = used >= 20 ? "var(--red)" : memberColor(member.memberId);
+        pills.appendChild(pill);
+      });
+      block.appendChild(pills);
+      container.appendChild(block);
+    }
     function renderSummaryData(data) {
+      assignMemberColors(data);
       byId("familyTitle").textContent = data.familyName || "Antigravity 家庭组用量";
       renderQuota(data.latestQuota);
       var windowNode = byId("windowRange");
@@ -2934,42 +3572,26 @@ const HTML = `<!doctype html>
         });
       }
       var baselineNote = baselineTier ? "（本周期接入前已用 " + fmtPct(baselineTier.baselineUsedPct) + "，个人额度仅按接入后新增 " + fmtPct(baselineTier.trackedUsedPct) + " 分摊；下个重置周期起从 0% 起算）" : "";
-      var windowLabel = data.range === "current_week" ? "当前 Gemini 周窗口：" : "查询时段：";
+      var windowLabel = data.range === "current_week" ? "Gemini 周期：" : "查询时段：";
       var quotaDeltaText = "";
       if (data.rangeQuotaDelta && data.rangeQuotaDelta.length > 0) {
         quotaDeltaText = " · 时段配额变化：" + data.rangeQuotaDelta.map(function(tier) {
           return tier.tierName + " " + fmtPct(tier.startUsedPct) + "→" + fmtPct(tier.endUsedPct) + " (" + (tier.deltaPct >= 0 ? "+" : "") + fmtPct(tier.deltaPct) + ")";
         }).join("，");
       }
-      windowNode.textContent = data.windowStart && data.windowEnd ? windowLabel + fmtTime(data.windowStart) + " ~ " + fmtTime(data.windowEnd) + (data.range === "current_week" ? baselineNote : "") + quotaDeltaText : "";
+      var thirdWindow = (data.poolWindows || []).filter(function(entry) { return entry.pool === "third_party"; })[0];
+      var thirdText = data.range === "current_week" && thirdWindow && thirdWindow.windowStart
+        ? " · Claude / GPT 周期：" + fmtTime(thirdWindow.windowStart) + " ~ " + (thirdWindow.windowEnd ? fmtTime(thirdWindow.windowEnd) : "新周期未开始计时")
+        : "";
+      windowNode.textContent = data.windowStart && data.windowEnd ? windowLabel + fmtTime(data.windowStart) + " ~ " + fmtTime(data.windowEnd) + thirdText + (data.range === "current_week" ? baselineNote : "") + quotaDeltaText : "";
       var meta = byId("ultraMeta");
       var quotaReporter = data.latestQuota ? (data.latestQuota.reportedBy || "—") : "—";
       if (data.latestQuota && data.latestQuota.deviceName) quotaReporter += "（" + data.latestQuota.deviceName + "）";
       meta.textContent = data.latestQuota ? "最新配额上报：" + quotaReporter + " · " + fmtTime(data.latestQuota.capturedAt) + "（按最新上报实时更新，谷歌反刍自动同步）" : "等待最新配额上报";
       var strip = byId("allocationStrip");
       clearNode(strip);
-      var membersForStrip = data.members || [];
-      if (membersForStrip.length) {
-        var totalStripCost = membersForStrip.reduce(function(sum, member) { return sum + (Number(member.totalCostUsd) || 0); }, 0);
-        var bar = el("div", "timeline-bar");
-        bar.style.width = "100%";
-        membersForStrip.forEach(function(member, index) {
-          var seg = document.createElement("span");
-          seg.className = "timeline-segment";
-          seg.style.background = memberColor(member.memberId, index);
-          seg.style.width = totalStripCost > 0 ? Math.max(2, member.totalCostUsd / totalStripCost * 100) + "%" : "2px";
-          bar.appendChild(seg);
-        });
-        strip.appendChild(bar);
-        var pills = el("div", "timeline-members");
-        pills.style.marginTop = "7px";
-        membersForStrip.forEach(function(member, index) {
-          var pill = el("span", "member-pill", "● " + member.memberName + " · 费用占比 " + fmtPct(member.costSharePct) + " · 本周期已用 " + fmtPct(member.maxWeeklyQuotaUsedPct) + " / 20%");
-          pill.style.color = member.maxWeeklyQuotaUsedPct >= 20 ? "var(--red)" : memberColor(member.memberId, index);
-          pills.appendChild(pill);
-        });
-        strip.appendChild(pills);
-      }
+      renderPoolStrip(strip, data.members || [], "gemini", "Gemini 费用分摊");
+      renderPoolStrip(strip, data.members || [], "third_party", "Claude / GPT 费用分摊");
       renderSummary(data);
       renderTimeline(data.timeline || []);
       renderMembers(data.members || []);
