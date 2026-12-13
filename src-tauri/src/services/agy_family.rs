@@ -1213,7 +1213,7 @@ pub fn collect_account_slices(
             last_seen_at: acc.last_seen_at,
         });
     }
-    result.sort_by(|left, right| right.last_seen_at.cmp(&left.last_seen_at));
+    result.sort_by_key(|slice| std::cmp::Reverse(slice.last_seen_at));
     result.truncate(MAX_SLICES_PER_ACCOUNT as usize);
     Ok(result)
 }

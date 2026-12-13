@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 import type { WorkBuddyQuota } from "@/lib/api/auth";
 import { workbuddyCardLines } from "@/components/providers/workbuddyQuota";
@@ -233,9 +233,17 @@ describe("workbuddyExpiryLine", () => {
   });
 
   it("adds an expiry row in the auth center", () => {
-    const state = workbuddyQuotaState(t, withExpiries(expiries), false, "en");
-    expect(
-      state?.kind === "rows" && state.rows.map((row) => row.label),
-    ).toEqual(["体验版", "workbuddy.quota.expiry"]);
+    // workbuddyQuotaState reads the real clock; pin it to the fixture's `now` so the
+    // fixture's expiries do not all fall into the past as the calendar moves on.
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    try {
+      const state = workbuddyQuotaState(t, withExpiries(expiries), false, "en");
+      expect(
+        state?.kind === "rows" && state.rows.map((row) => row.label),
+      ).toEqual(["体验版", "workbuddy.quota.expiry"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
