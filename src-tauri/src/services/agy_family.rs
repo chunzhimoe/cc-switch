@@ -569,6 +569,15 @@ pub struct AgyFamilySyncReport {
     pub errors: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgyFamilyQuotaResetReport {
+    pub accounts_reset: Vec<String>,
+    pub accounts_skipped: Vec<String>,
+    pub removed_deltas: usize,
+    pub sync: AgyFamilySyncReport,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgyFamilyStatus {
@@ -1043,6 +1052,57 @@ fn pool_cycle_start(
         .map(|(_, start)| *start)
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct QuotaResetOutcome {
+    pub accounts_reset: Vec<String>,
+    pub accounts_skipped: Vec<String>,
+    pub removed_deltas: usize,
+}
+
+pub(crate) fn reset_quota_deltas_to_current_cycle(
+    state: &mut AgyFamilyQuotaState,
+    accounts: &[String],
+    now: i64,
+) -> QuotaResetOutcome {
+    let mut outcome = QuotaResetOutcome::default();
+    for account in accounts {
+        let Some(gemini_start) = pool_cycle_start(state, account, BUCKET_GEMINI, now) else {
+            outcome.accounts_skipped.push(account.clone());
+            continue;
+        };
+        let third_start =
+            pool_cycle_start(state, account, BUCKET_THIRD_PARTY, now).unwrap_or(gemini_start);
+        let gemini_cutoff = utc_date_secs(gemini_start);
+        let third_cutoff = utc_date_secs(third_start);
+        let prefix = format!("{account}\u{1f}");
+        let mut empty_keys = Vec::new();
+        for (key, tiers) in state.session_quota_deltas.iter_mut() {
+            if !key.starts_with(&prefix) {
+                continue;
+            }
+            let date = key.split('\u{1f}').nth(1).unwrap_or("");
+            let before = tiers.len();
+            tiers.retain(|tier, _| {
+                let cutoff = if tier_bucket(tier) == BUCKET_THIRD_PARTY {
+                    &third_cutoff
+                } else {
+                    &gemini_cutoff
+                };
+                date >= cutoff.as_str()
+            });
+            outcome.removed_deltas += before - tiers.len();
+            if tiers.is_empty() {
+                empty_keys.push(key.clone());
+            }
+        }
+        for key in empty_keys {
+            state.session_quota_deltas.remove(&key);
+        }
+        outcome.accounts_reset.push(account.clone());
+    }
+    outcome
+}
+
 #[derive(Default)]
 struct SlicePartAccumulator {
     request_count: u64,
@@ -1366,7 +1426,8 @@ pub fn evaluate_alerts(
     };
     let empty_member = FamilyMember::default();
     let my_today = today.my_usage.as_ref().unwrap_or(&empty_member);
-    let my_weekly = weekly.my_usage.as_ref().unwrap_or(my_today);
+    let cycle = current_week.unwrap_or(weekly);
+    let my_cycle = cycle.my_usage.as_ref().unwrap_or(&empty_member);
 
     if let Some(limit) = config
         .daily_cost_limit_usd
@@ -1389,18 +1450,18 @@ pub fn evaluate_alerts(
     }
     if let Some(limit) = config
         .weekly_cost_limit_usd
-        .filter(|limit| *limit > 0.0 && my_weekly.total_cost_usd >= *limit)
+        .filter(|limit| *limit > 0.0 && my_cycle.total_cost_usd >= *limit)
     {
         push_if_due(alert(
             format!("{account_key}:weekly_cost"),
             "weekly_cost",
             "每周费用达到上限",
             format!(
-                "近 7 天费用 ${:.4}，已达到上限 ${:.4}",
-                my_weekly.total_cost_usd, limit
+                "本重置周期费用 ${:.4}，已达到上限 ${:.4}",
+                my_cycle.total_cost_usd, limit
             ),
-            my_weekly.total_cost_usd >= limit * 1.2,
-            my_weekly.total_cost_usd,
+            my_cycle.total_cost_usd >= limit * 1.2,
+            my_cycle.total_cost_usd,
             limit,
             account_key,
             None,
@@ -1424,47 +1485,43 @@ pub fn evaluate_alerts(
         ));
     }
     if let Some(limit) = config.share_pct_limit.filter(|limit| {
-        *limit > 0.0
-            && weekly.family_total.total_cost_usd > 0.0
-            && my_weekly.cost_share_pct >= *limit
+        *limit > 0.0 && cycle.family_total.total_cost_usd > 0.0 && my_cycle.cost_share_pct >= *limit
     }) {
         push_if_due(alert(
             format!("{account_key}:share_pct"),
             "share_pct",
             "家庭组费用占比过高",
             format!(
-                "你的费用占比 {:.1}%，已达到上限 {:.1}%",
-                my_weekly.cost_share_pct, limit
+                "本重置周期你的费用占比 {:.1}%，已达到上限 {:.1}%",
+                my_cycle.cost_share_pct, limit
             ),
-            my_weekly.cost_share_pct >= limit * 1.2,
-            my_weekly.cost_share_pct,
+            my_cycle.cost_share_pct >= limit * 1.2,
+            my_cycle.cost_share_pct,
             limit,
             account_key,
             None,
         ));
     }
-    let quota_week = current_week.unwrap_or(weekly);
-    let my_quota_week = quota_week.my_usage.as_ref().unwrap_or(&empty_member);
     if let Some(limit) = config.weekly_quota_pct_limit.filter(|limit| *limit > 0.0) {
-        if my_quota_week.weekly_quota_tiers.is_empty() {
-            if my_quota_week.quota_delta_weekly_pct >= limit {
+        if my_cycle.weekly_quota_tiers.is_empty() {
+            if my_cycle.quota_delta_weekly_pct >= limit {
                 push_if_due(alert(
                     format!("{account_key}:weekly_quota:total"),
                     "weekly_quota_pct",
                     "已达个人本周额度上限，请停止使用",
                     format!(
                         "本周个人额度消耗 {:.1}%，已达到上限 {:.1}%",
-                        my_quota_week.quota_delta_weekly_pct, limit
+                        my_cycle.quota_delta_weekly_pct, limit
                     ),
                     true,
-                    my_quota_week.quota_delta_weekly_pct,
+                    my_cycle.quota_delta_weekly_pct,
                     limit,
                     account_key,
                     None,
                 ));
             }
         } else {
-            for tier in &my_quota_week.weekly_quota_tiers {
+            for tier in &my_cycle.weekly_quota_tiers {
                 if tier.member_used_pct >= limit {
                     let reset_key = tier.resets_at.as_deref().unwrap_or("rolling");
                     let reset_text = tier
@@ -1873,6 +1930,42 @@ pub async fn report_and_check_alerts(
     Ok(report)
 }
 
+pub async fn reset_quota_to_current_cycle(
+    db: Arc<Database>,
+    app_handle: Option<tauri::AppHandle>,
+) -> Result<AgyFamilyQuotaResetReport, AppError> {
+    let report_guard = REPORT_MUTEX.lock().await;
+    let outcome = {
+        let db = db.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let config = load_config(&db)?;
+            if let Some(reason) = config.incomplete_reason() {
+                return Err(AppError::Message(format!(
+                    "family reporting is not configured: {reason}"
+                )));
+            }
+            let mut state = load_state(&db)?;
+            let outcome = reset_quota_deltas_to_current_cycle(
+                &mut state,
+                &config.tracked_accounts,
+                now_secs(),
+            );
+            save_state(&db, &state)?;
+            Ok::<_, AppError>(outcome)
+        })
+        .await
+        .map_err(|error| AppError::Message(format!("family quota reset task failed: {error}")))??
+    };
+    drop(report_guard);
+    let sync = report_and_check_alerts(db, app_handle, true, true).await?;
+    Ok(AgyFamilyQuotaResetReport {
+        accounts_reset: outcome.accounts_reset,
+        accounts_skipped: outcome.accounts_skipped,
+        removed_deltas: outcome.removed_deltas,
+        sync,
+    })
+}
+
 pub(crate) async fn test_connection(server_url: &str, api_key: &str) -> Result<String, AppError> {
     let api_key = api_key.trim();
     let base = server_url.trim().trim_end_matches('/');
@@ -1966,6 +2059,127 @@ mod tests {
         assert_eq!(
             state.baselines["family"]["agy_gemini_five_hour"].utilization,
             40.0
+        );
+    }
+
+    #[test]
+    fn reset_keeps_only_current_cycle_quota_deltas() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-16T12:00:00Z")
+            .unwrap()
+            .timestamp();
+        let mut state = AgyFamilyQuotaState::default();
+        state.baselines.insert(
+            "a@x.com".into(),
+            HashMap::from([
+                (
+                    "agy_gemini_weekly".to_string(),
+                    TierBaseline {
+                        utilization: 0.0,
+                        resets_at: Some("2026-12-20T03:24:19Z".into()),
+                        sampled_at: now,
+                    },
+                ),
+                (
+                    "agy_third_party_weekly".to_string(),
+                    TierBaseline {
+                        utilization: 0.0,
+                        resets_at: Some("2026-12-23T08:37:20Z".into()),
+                        sampled_at: now,
+                    },
+                ),
+            ]),
+        );
+        for (account, date, session, tiers) in [
+            (
+                "a@x.com",
+                "2026-12-11",
+                "s1",
+                vec![("agy_gemini_weekly", 1.4)],
+            ),
+            (
+                "a@x.com",
+                "2026-12-13",
+                "s2",
+                vec![("agy_gemini_weekly", 0.5)],
+            ),
+            (
+                "a@x.com",
+                "2026-12-14",
+                "s3",
+                vec![("agy_gemini_weekly", 6.0), ("agy_third_party_weekly", 2.0)],
+            ),
+            (
+                "a@x.com",
+                "2026-12-16",
+                "s4",
+                vec![
+                    ("agy_third_party_weekly", 17.5),
+                    ("agy_third_party_five_hour", 35.0),
+                ],
+            ),
+            (
+                "b@x.com",
+                "2026-12-01",
+                "s1",
+                vec![("agy_gemini_weekly", 3.0)],
+            ),
+            (
+                "c@x.com",
+                "2026-12-01",
+                "s1",
+                vec![("agy_gemini_weekly", 1.0)],
+            ),
+        ] {
+            state.session_quota_deltas.insert(
+                session_delta_key(account, date, session),
+                tiers
+                    .into_iter()
+                    .map(|(tier, delta)| (tier.to_string(), delta))
+                    .collect(),
+            );
+        }
+
+        let outcome = reset_quota_deltas_to_current_cycle(
+            &mut state,
+            &["a@x.com".to_string(), "c@x.com".to_string()],
+            now,
+        );
+
+        assert_eq!(
+            outcome,
+            QuotaResetOutcome {
+                accounts_reset: vec!["a@x.com".to_string()],
+                accounts_skipped: vec!["c@x.com".to_string()],
+                removed_deltas: 2,
+            }
+        );
+        assert_eq!(
+            state.session_quota_deltas,
+            HashMap::from([
+                (
+                    session_delta_key("a@x.com", "2026-12-13", "s2"),
+                    HashMap::from([("agy_gemini_weekly".to_string(), 0.5)]),
+                ),
+                (
+                    session_delta_key("a@x.com", "2026-12-14", "s3"),
+                    HashMap::from([("agy_gemini_weekly".to_string(), 6.0)]),
+                ),
+                (
+                    session_delta_key("a@x.com", "2026-12-16", "s4"),
+                    HashMap::from([
+                        ("agy_third_party_weekly".to_string(), 17.5),
+                        ("agy_third_party_five_hour".to_string(), 35.0),
+                    ]),
+                ),
+                (
+                    session_delta_key("b@x.com", "2026-12-01", "s1"),
+                    HashMap::from([("agy_gemini_weekly".to_string(), 3.0)]),
+                ),
+                (
+                    session_delta_key("c@x.com", "2026-12-01", "s1"),
+                    HashMap::from([("agy_gemini_weekly".to_string(), 1.0)]),
+                ),
+            ])
         );
     }
 
@@ -2536,6 +2750,52 @@ mod tests {
             false,
         );
         assert_eq!(expired.len(), alerts.len());
+    }
+
+    #[test]
+    fn weekly_cost_and_share_alerts_follow_current_cycle() {
+        let config = AgyFamilyConfig {
+            daily_cost_limit_usd: None,
+            weekly_cost_limit_usd: Some(200.0),
+            daily_token_limit: None,
+            share_pct_limit: Some(40.0),
+            weekly_quota_pct_limit: None,
+            low_quota_remaining_pct: None,
+            ..Default::default()
+        };
+        let today = FamilySummary::default();
+        let weekly = summary_with_mine(300.0, 0, 60.0, 600.0);
+        let current_low = summary_with_mine(50.0, 0, 10.0, 100.0);
+        let mut fired = HashMap::new();
+        let low = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            Some(&current_low),
+            None,
+            1000,
+            &mut fired,
+            false,
+        );
+        assert!(low.is_empty());
+
+        let current_high = summary_with_mine(250.0, 0, 50.0, 100.0);
+        let high = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            Some(&current_high),
+            None,
+            1001,
+            &mut fired,
+            false,
+        );
+        let kinds: HashSet<_> = high.iter().map(|alert| alert.kind.as_str()).collect();
+        assert_eq!(high.len(), 2);
+        assert!(kinds.contains("weekly_cost"));
+        assert!(kinds.contains("share_pct"));
     }
 
     #[test]

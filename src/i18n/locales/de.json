@@ -2972,11 +2972,19 @@
       },
       "actions": {
         "syncNow": "Jetzt erfassen und melden",
+        "resetQuota": "Kontingent zurücksetzen",
         "openWeb": "Web-Dashboard öffnen",
         "save": "Konfiguration speichern",
         "testConnection": "Verbindung testen",
         "testAlert": "Popup-Benachrichtigung testen",
         "addAccount": "Hinzufügen"
+      },
+      "resetQuota": {
+        "title": "Lokale Kontingentaufzeichnungen zurücksetzen",
+        "message": "Es bleiben nur Kontingentaufzeichnungen innerhalb des aktuellen Gemini-Reset-Zyklus erhalten. Die lokal gespeicherten Kontingente des vorherigen Zyklus (einschließlich zuvor zusammengeführter alter Daten) werden entfernt; danach wird sofort neu erfasst und gemeldet. Claude/GPT-Kontingente werden nach ihrem eigenen Reset-Zyklus bereinigt. Diese Aktion kann nicht rückgängig gemacht werden.",
+        "confirm": "Zurücksetzen",
+        "done": "{{count}} Kontingentaufzeichnungen aus dem vorherigen Zyklus wurden entfernt und erneut gemeldet",
+        "skipped": "Für diese Konten liegt noch keine Gemini-Reset-Zeit vor; sie wurden nicht bereinigt: {{accounts}}"
       },
       "empty": {
         "title": "Familienberichte sind nicht konfiguriert",

@@ -181,6 +181,13 @@ export interface AgyFamilySyncReport {
   errors: string[];
 }
 
+export interface AgyFamilyQuotaResetReport {
+  accountsReset: string[];
+  accountsSkipped: string[];
+  removedDeltas: number;
+  sync: AgyFamilySyncReport;
+}
+
 export const defaultAgyFamilyConfig: AgyFamilyConfig = {
   enabled: false,
   serverUrl: "",
@@ -211,6 +218,10 @@ export const agyFamilyApi = {
 
   syncNow(forceQuotaSample?: boolean): Promise<AgyFamilySyncReport> {
     return invoke("sync_agy_family_now", { forceQuotaSample });
+  },
+
+  resetQuota(): Promise<AgyFamilyQuotaResetReport> {
+    return invoke("reset_agy_family_quota");
   },
 
   fetchSummary(

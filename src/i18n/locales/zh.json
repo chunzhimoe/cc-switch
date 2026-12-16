@@ -2992,11 +2992,19 @@
       },
       "actions": {
         "syncNow": "立即采样并上报",
+        "resetQuota": "重置额度",
         "openWeb": "打开网页看板",
         "save": "保存配置",
         "testConnection": "测试连接",
         "testAlert": "测试弹窗提醒",
         "addAccount": "添加"
+      },
+      "resetQuota": {
+        "title": "重置本机额度记录",
+        "message": "只保留当前 Gemini 重置周期内的额度记录，清除本机保存的上一周期额度（包括之前合并计算的旧数据），然后立即重新采样并上报。Claude/GPT 额度按它自己的重置周期清理。此操作不可撤销。",
+        "confirm": "重置",
+        "done": "已清除 {{count}} 条上一周期的额度记录，并已重新上报",
+        "skipped": "以下账号还没有 Gemini 重置时间，未清理：{{accounts}}"
       },
       "empty": {
         "title": "尚未配置家庭组上报",

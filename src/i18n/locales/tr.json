@@ -2901,11 +2901,19 @@
       },
       "actions": {
         "syncNow": "Şimdi örnekle ve bildir",
+        "resetQuota": "Kotayı sıfırla",
         "openWeb": "Web panosunu aç",
         "save": "Yapılandırmayı kaydet",
         "testConnection": "Bağlantıyı test et",
         "testAlert": "Açılır uyarıyı test et",
         "addAccount": "Ekle"
+      },
+      "resetQuota": {
+        "title": "Yerel kota kayıtlarını sıfırla",
+        "message": "Yalnızca geçerli Gemini sıfırlama dönemindeki kota kayıtları tutulur; bu cihazda saklanan önceki döneme ait kotalar (daha önce birleştirilerek hesaplanmış eski veriler dahil) temizlenir ve ardından hemen yeniden örnekleme yapılıp bildirilir. Claude/GPT kotası kendi sıfırlama dönemine göre temizlenir. Bu işlem geri alınamaz.",
+        "confirm": "Sıfırla",
+        "done": "Önceki döneme ait {{count}} kota kaydı temizlendi ve yeniden bildirildi",
+        "skipped": "Şu hesapların henüz Gemini sıfırlama zamanı olmadığı için temizlenmedi: {{accounts}}"
       },
       "empty": {
         "title": "Aile raporlaması yapılandırılmadı",

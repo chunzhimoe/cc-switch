@@ -6,7 +6,13 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ExternalLink, Loader2, RefreshCw, Users } from "lucide-react";
+import {
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+  Users,
+} from "lucide-react";
 import {
   Sheet,
   SheetBody,
@@ -16,6 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -157,6 +164,8 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [initialCustom] = useState(defaultCustomInputs);
   const [customStartInput, setCustomStartInput] = useState(initialCustom.start);
@@ -306,6 +315,35 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
     }
   };
 
+  const resetQuota = async () => {
+    setResetting(true);
+    try {
+      const report = await agyFamilyApi.resetQuota();
+      toast.success(
+        t("usage.agyFamily.resetQuota.done", {
+          count: report.removedDeltas,
+        }),
+      );
+      if (report.accountsSkipped.length > 0) {
+        toast.warning(
+          t("usage.agyFamily.resetQuota.skipped", {
+            accounts: report.accountsSkipped.join(", "),
+          }),
+        );
+      }
+      if (report.sync.errors.length > 0) {
+        toast.warning(report.sync.errors.join("\n"));
+      }
+      await loadStatus();
+      await loadSummary();
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setResetting(false);
+      setResetConfirmOpen(false);
+    }
+  };
+
   const toggleAccount = (accountKey: string, checked: boolean) => {
     const next = new Set(draft.trackedAccounts);
     if (checked) next.add(accountKey);
@@ -443,6 +481,19 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                         <RefreshCw className="h-3.5 w-3.5" />
                       )}
                       {t("usage.agyFamily.actions.syncNow")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="h-8"
+                      disabled={!configured || syncing || resetting}
+                      onClick={() => setResetConfirmOpen(true)}
+                    >
+                      {resetting ? (
+                        <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
+                      ) : (
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      )}
+                      {t("usage.agyFamily.actions.resetQuota")}
                     </Button>
                     <Button
                       variant="quiet"
@@ -1287,6 +1338,16 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
             </>
           )}
         </SheetBody>
+        <ConfirmDialog
+          isOpen={resetConfirmOpen}
+          title={t("usage.agyFamily.resetQuota.title")}
+          message={t("usage.agyFamily.resetQuota.message")}
+          confirmText={t("usage.agyFamily.resetQuota.confirm")}
+          variant="destructive"
+          pending={resetting}
+          onConfirm={() => void resetQuota()}
+          onCancel={() => setResetConfirmOpen(false)}
+        />
       </SheetContent>
     </Sheet>
   );

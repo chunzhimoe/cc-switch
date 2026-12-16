@@ -2972,11 +2972,19 @@
       },
       "actions": {
         "syncNow": "지금 샘플링하고 보고",
+        "resetQuota": "쿼터 초기화",
         "openWeb": "웹 대시보드 열기",
         "save": "설정 저장",
         "testConnection": "연결 테스트",
         "testAlert": "팝업 알림 테스트",
         "addAccount": "추가"
+      },
+      "resetQuota": {
+        "title": "로컬 쿼터 기록 초기화",
+        "message": "현재 Gemini 재설정 주기 안의 쿼터 기록만 유지하고, 이 기기에 저장된 이전 주기 쿼터(이전에 합산된 오래된 데이터 포함)를 삭제한 뒤 즉시 다시 샘플링하여 보고합니다. Claude/GPT 쿼터는 자체 재설정 주기에 따라 정리됩니다. 이 작업은 되돌릴 수 없습니다.",
+        "confirm": "초기화",
+        "done": "이전 주기 쿼터 기록 {{count}}개를 삭제하고 다시 보고했습니다",
+        "skipped": "다음 계정에는 아직 Gemini 재설정 시간이 없어 정리되지 않았습니다: {{accounts}}"
       },
       "empty": {
         "title": "가족 보고가 설정되지 않았습니다",

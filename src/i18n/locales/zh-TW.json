@@ -2992,11 +2992,19 @@
       },
       "actions": {
         "syncNow": "立即取樣並上報",
+        "resetQuota": "重置額度",
         "openWeb": "開啟網頁儀表板",
         "save": "儲存設定",
         "testConnection": "測試連線",
         "testAlert": "測試彈窗提醒",
         "addAccount": "新增"
+      },
+      "resetQuota": {
+        "title": "重置本機額度記錄",
+        "message": "只保留目前 Gemini 重置週期內的額度記錄，清除本機保存的上一週期額度（包括之前合併計算的舊資料），然後立即重新取樣並上報。Claude/GPT 額度按它自己的重置週期清理。此操作不可撤銷。",
+        "confirm": "重置",
+        "done": "已清除 {{count}} 條上一週期的額度記錄，並已重新上報",
+        "skipped": "以下帳號還沒有 Gemini 重置時間，未清理：{{accounts}}"
       },
       "empty": {
         "title": "尚未設定家庭組上報",

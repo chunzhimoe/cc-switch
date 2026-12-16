@@ -1668,6 +1668,7 @@ pub fn run() {
             commands::get_agy_family_status,
             commands::save_agy_family_config,
             commands::sync_agy_family_now,
+            commands::reset_agy_family_quota,
             commands::fetch_agy_family_summary,
             commands::test_agy_family_connection,
             commands::emit_test_agy_family_alert,

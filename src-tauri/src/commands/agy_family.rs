@@ -1,8 +1,8 @@
 //! Google AI Ultra family-group usage reporting commands.
 
 use crate::services::agy_family::{
-    self, AgyFamilyAlert, AgyFamilyAlertEvent, AgyFamilyConfig, AgyFamilyStatus,
-    AgyFamilySyncReport, FamilySummary,
+    self, AgyFamilyAlert, AgyFamilyAlertEvent, AgyFamilyConfig, AgyFamilyQuotaResetReport,
+    AgyFamilyStatus, AgyFamilySyncReport, FamilySummary,
 };
 use crate::store::AppState;
 use tauri::State;
@@ -71,6 +71,16 @@ pub async fn sync_agy_family_now(
     )
     .await
     .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn reset_agy_family_quota(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AgyFamilyQuotaResetReport, String> {
+    agy_family::reset_quota_to_current_cycle(state.db.clone(), Some(app))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

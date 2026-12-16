@@ -2992,11 +2992,19 @@
       },
       "actions": {
         "syncNow": "Sample and report now",
+        "resetQuota": "Reset quota",
         "openWeb": "Open web dashboard",
         "save": "Save configuration",
         "testConnection": "Test connection",
         "testAlert": "Test popup alert",
         "addAccount": "Add"
+      },
+      "resetQuota": {
+        "title": "Reset local quota records",
+        "message": "Keep only quota records within the current Gemini reset cycle, remove the previous-cycle quota stored locally (including old data previously combined into it), then immediately sample and report again. Claude/GPT quota is cleaned according to its own reset cycle. This action cannot be undone.",
+        "confirm": "Reset",
+        "done": "Removed {{count}} previous-cycle quota records and reported again",
+        "skipped": "These accounts do not have a Gemini reset time yet and were not cleaned: {{accounts}}"
       },
       "empty": {
         "title": "Family reporting is not configured",
