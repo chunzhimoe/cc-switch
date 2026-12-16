@@ -1,0 +1,19 @@
+{
+  "version": "4.0.58",
+  "items": [
+    {
+      "type": "new",
+      "zh": "家庭组新增“重置额度”，只保留当前 Gemini 重置周期内的额度记录",
+      "zh-TW": "家庭組新增「重置額度」，只保留目前 Gemini 重置週期內的額度記錄",
+      "en": "Family usage adds Reset quota, keeping only records from the current Gemini reset cycle",
+      "ja": "ファミリー使用量に「使用枠をリセット」を追加し、現周期の記録だけ残す"
+    },
+    {
+      "type": "fix",
+      "zh": "每周费用和费用占比提醒改按本重置周期计算，不再因上周用量提前预警",
+      "zh-TW": "每週費用與費用占比提醒改依本重置週期計算，不再因上週用量提前預警",
+      "en": "Weekly cost and cost-share alerts follow the current reset cycle, not the last 7 days",
+      "ja": "週間費用と費用割合のアラートを現在のリセット周期で計算"
+    }
+  ]
+}
