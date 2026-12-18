@@ -629,6 +629,7 @@ pub async fn auth_poll_for_account(
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(rename_all = "camelCase")]
 pub async fn auth_cancel_login(
     app: tauri::AppHandle,
