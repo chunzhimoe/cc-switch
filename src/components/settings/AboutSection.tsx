@@ -139,13 +139,13 @@ export function AboutSection({
 
       if (!displayVersion) {
         await settingsApi.openExternal(
-          "https://github.com/farion1231/cc-switch/releases",
+          "https://github.com/chunzhimoe/cc-switch/releases",
         );
         return;
       }
 
       await settingsApi.openExternal(
-        `https://github.com/farion1231/cc-switch/releases/tag/${displayVersion}`,
+        `https://github.com/chunzhimoe/cc-switch/releases/tag/${displayVersion}`,
       );
     } catch (error) {
       console.error("[AboutSection] Failed to open release notes", error);
@@ -175,6 +175,19 @@ export function AboutSection({
           );
         } catch (error) {
           console.error("[AboutSection] Portable update failed", error);
+        }
+        return;
+      }
+
+      // 自动安装只有 Windows MSI 一条路；macOS / Linux 没有可装的资产，跳 fork 发布页手动下载
+      if (!autoUpdateSupported) {
+        try {
+          await settingsApi.openExternal(
+            updateInfo?.releaseUrl ??
+              "https://github.com/chunzhimoe/cc-switch/releases",
+          );
+        } catch (error) {
+          console.error("[AboutSection] Open release page failed", error);
         }
         return;
       }
@@ -219,12 +232,14 @@ export function AboutSection({
       });
     }
   }, [
+    autoUpdateSupported,
     checkUpdate,
     hasUpdate,
     isPortable,
     resetDismiss,
     t,
     updateInfo?.availableVersion,
+    updateInfo?.releaseUrl,
   ]);
 
   const displayVersion = version ?? t("common.unknown");

@@ -1,6 +1,5 @@
 use crate::error::AppError;
 use tauri::{AppHandle, Emitter};
-use tauri_plugin_updater::UpdaterExt;
 
 /// 应用更新下载进度（通过 `update-download-progress` 事件发给前端）。
 #[derive(Clone, serde::Serialize)]
@@ -438,8 +437,13 @@ pub async fn install_update_and_restart(app: AppHandle) -> Result<bool, String> 
     let Some(_installing) = crate::app_update::begin_install() else {
         return Err("正在安装更新，请稍候".to_string());
     };
-    let checked = match crate::app_update::build_updater(&app)?.check().await {
-        Ok(update) => update,
+    if !crate::app_update::auto_install_supported() {
+        return Err("这台机器不支持自动安装更新，请到发布页手动下载".to_string());
+    }
+    let checked = match crate::app_update_release::fetch_releases().await {
+        Ok(releases) => crate::app_update_release::windows_msi_arch().and_then(|arch| {
+            crate::app_update_release::select_update(&releases, env!("CARGO_PKG_VERSION"), arch)
+        }),
         Err(e) => {
             if let Some((update, bytes)) = crate::app_update::any_pending() {
                 log::warn!("检查更新失败（{e}），改装已下载的 {}", update.version);
@@ -462,72 +466,81 @@ pub async fn install_update_and_restart(app: AppHandle) -> Result<bool, String> 
         None => {
             log::info!("开始下载应用更新: {}", update.version);
             let progress_handle = app.clone();
-            let mut downloaded: u64 = 0;
-            update
-                .download(
-                    move |chunk_len, content_len| {
-                        downloaded = downloaded.saturating_add(chunk_len as u64);
-                        let _ = progress_handle.emit(
-                            "update-download-progress",
-                            UpdateDownloadProgress {
-                                downloaded,
-                                total: content_len,
-                            },
-                        );
-                    },
-                    || {},
-                )
-                .await
-                .map_err(|e| format!("下载更新失败: {e}"))?
+            crate::app_update_release::download(&update, move |downloaded, total| {
+                let _ = progress_handle.emit(
+                    "update-download-progress",
+                    UpdateDownloadProgress { downloaded, total },
+                );
+            })
+            .await
+            .map_err(|e| format!("下载更新失败: {e}"))?
         }
     };
 
     install_and_restart(app, update, bytes).await
 }
 
-/// macOS 更新会原地替换 `.app` bundle。如果先返回前端、再让旧 WebView 调
-/// `process.relaunch()`，旧进程可能已经处在 bundle 被替换后的不稳定窗口期。
-/// 这里把退出清理、安装和重启串在同一个后端流程中，避免依赖旧前端继续执行。
+/// Windows：把 MSI 落进临时目录，做完退出清理后用 msiexec 安装并直接退出进程。
+/// 安装参数取 tauri-plugin-updater 2.10 的 MSI 参数（不传空的 `LAUNCHAPPARGS`：带引号的空值会被 std 转义成 `\"\"`），另加 `REBOOT=ReallySuppress`（#8534：
+/// passive 模式未指定重启选项时，文件被占用会不经确认直接重启系统）。
+#[cfg(target_os = "windows")]
 async fn install_and_restart(
     app: AppHandle,
-    update: tauri_plugin_updater::Update,
+    update: crate::app_update_release::ReleaseUpdate,
     bytes: Vec<u8>,
 ) -> Result<bool, String> {
     log::info!("开始安装应用更新: {}", update.version);
 
-    #[cfg(target_os = "windows")]
-    {
-        // Windows updater 会在 install() 内启动安装器并直接退出当前进程
-        // （插件内部 std::process::exit(0)，绕过 TrayIcon::drop、不发
-        // NIM_DELETE，会残留死图标——与托盘"退出"路径相同的问题）。
-        // 因此清理只能放在 install 前执行，且必须显式移除托盘图标。
-        crate::save_window_state_before_exit(&app);
-        crate::cleanup_before_exit(&app).await;
-        crate::remove_tray_icon_before_exit(&app);
-        crate::destroy_single_instance_lock(&app);
-        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-        update.install(bytes).map_err(|e| {
-            format!(
-                "Windows 更新安装失败: {e}。已执行退出前清理，代理或 Live 接管可能已暂停；请重启应用或重新开启代理后再试。"
-            )
-        })?;
-        Ok(true)
+    let dir = std::env::temp_dir().join("cc-switch-update");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建更新临时目录失败: {e}"))?;
+    let path = dir.join(&update.asset_name);
+    std::fs::write(&path, &bytes).map_err(|e| format!("写入安装包失败: {e}"))?;
+
+    // msiexec 启动后当前进程直接退出（绕过 TrayIcon::drop、不发 NIM_DELETE，会残留
+    // 死图标——与托盘"退出"路径相同的问题）。因此清理只能放在安装前执行，且必须显式
+    // 移除托盘图标。
+    crate::save_window_state_before_exit(&app);
+    crate::cleanup_before_exit(&app).await;
+    crate::remove_tray_icon_before_exit(&app);
+    crate::destroy_single_instance_lock(&app);
+    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+
+    let system_root = std::env::var_os("SYSTEMROOT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+    let msiexec = system_root.join("System32").join("msiexec.exe");
+    let msiexec = if msiexec.is_file() {
+        msiexec
+    } else {
+        std::path::PathBuf::from("msiexec.exe")
+    };
+    let spawn_result = std::process::Command::new(msiexec)
+        .arg("/i")
+        .arg(&path)
+        .args(["/passive", "/promptrestart"])
+        .arg("REBOOT=ReallySuppress")
+        .arg("AUTOLAUNCHAPP=True")
+        .spawn();
+    match spawn_result {
+        Ok(_) => {
+            log::info!("已启动 MSI 安装程序，退出当前进程");
+            std::process::exit(0);
+        }
+        Err(e) => Err(format!(
+            "Windows 更新安装失败: 启动 msiexec 失败: {e}。已执行退出前清理，代理或 Live 接管可能已暂停；请重启应用或重新开启代理后再试。"
+        )),
     }
+}
 
-    #[cfg(not(target_os = "windows"))]
-    {
-        // macOS/Linux install() 会返回；先安装，避免安装失败时误停代理/撤回接管。
-        update
-            .install(bytes)
-            .map_err(|e| format!("安装更新失败: {e}"))?;
-
-        crate::save_window_state_before_exit(&app);
-        crate::cleanup_before_exit(&app).await;
-
-        log::info!("应用更新安装完成，正在重启应用");
-        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-        crate::restart_process(&app);
-    }
+/// macOS / Linux 不到这里：`auto_install_supported()` 为 false，前端不会调；
+/// 便携版走压缩包手动覆盖。真到了就直接报错，不静默成功。
+#[cfg(not(target_os = "windows"))]
+async fn install_and_restart(
+    _app: AppHandle,
+    _update: crate::app_update_release::ReleaseUpdate,
+    _bytes: Vec<u8>,
+) -> Result<bool, String> {
+    Err("这台机器不支持自动安装更新，请到发布页手动下载".to_string())
 }
 
 /// 自动更新的状态：能不能自动安装、是否在下载、已下好待装的版本。
@@ -557,16 +570,24 @@ pub async fn download_app_update(
 /// 已是最新版本，但数据库仍不兼容（通常由第三方客户端或更高版本创建），应提示用户
 /// 升级无法解决，而不是让其反复尝试。
 #[tauri::command]
-pub async fn check_app_update_available(app: AppHandle) -> Result<Option<String>, String> {
-    let updater = app
-        .updater_builder()
-        .build()
-        .map_err(|e| format!("初始化更新器失败: {e}"))?;
-    let update = updater
-        .check()
-        .await
-        .map_err(|e| format!("检查更新失败: {e}"))?;
-    Ok(update.map(|u| u.version))
+pub async fn check_app_update_available() -> Result<Option<String>, String> {
+    let releases = crate::app_update_release::fetch_releases().await?;
+    Ok(
+        crate::app_update_release::latest_version(&releases, env!("CARGO_PKG_VERSION"))
+            .map(|info| info.version),
+    )
+}
+
+/// 前端检查更新的统一入口：fork 的 GitHub Releases（含 prerelease）。
+/// 只看版本号、不要求本机能自动安装；装不了的机器拿着 `releaseUrl` 去发布页手动下载。
+#[tauri::command]
+pub async fn check_app_update(
+) -> Result<Option<crate::app_update_release::ReleaseUpdateInfo>, String> {
+    let releases = crate::app_update_release::fetch_releases().await?;
+    Ok(crate::app_update_release::latest_version(
+        &releases,
+        env!("CARGO_PKG_VERSION"),
+    ))
 }
 
 /// 获取 app_config_dir 覆盖配置 (从 Store)

@@ -5,7 +5,12 @@
 //!
 //! 只缓存在内存里（十几 MB），不落盘：落盘的包下次启动要重新验签、还要处理残留，换来的只是
 //! 退出后不用再下一次，不值。
+//!
+//! 更新来源是 fork 自己的 GitHub Releases（见 [`crate::app_update_release`]），不再走
+//! Tauri updater 指向上游的签名端点。自动安装只有 Windows MSI 一条路径；macOS 没有发布资产、
+//! Linux 不做自安装，这两端只报版本号、跳发布页手动下载。
 
+use crate::app_update_release::ReleaseUpdate;
 use crate::sync_utils::MutexExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -13,7 +18,6 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 
 /// 待安装的版本变了就发给前端：载荷是 `Option<ReadyUpdate>`，`null` 表示缓存作废了
 /// （版本被撤回），提示要收起。
@@ -25,7 +29,7 @@ const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 struct PendingUpdate {
-    update: Update,
+    update: ReleaseUpdate,
     bytes: Vec<u8>,
 }
 
@@ -44,7 +48,7 @@ pub struct ReadyUpdate {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutoUpdateStatus {
-    /// 这台机器能不能自动安装（便携版、Linux 非 AppImage 不行）。
+    /// 这台机器能不能自动安装（便携版、macOS、Linux 不行）。
     pub supported: bool,
     /// 自动下载开关（设备级）。前端查到新版本时据此立刻触发下载，不用等后台循环。
     pub enabled: bool,
@@ -63,19 +67,10 @@ pub fn is_portable() -> bool {
         .unwrap_or(false)
 }
 
-/// Tauri updater 在 Linux 上只会替换 AppImage；deb / rpm 装的版本由系统包管理器管。
-#[cfg(target_os = "linux")]
-fn platform_supports_self_install() -> bool {
-    std::env::var_os("APPIMAGE").is_some()
-}
-
-#[cfg(not(target_os = "linux"))]
-fn platform_supports_self_install() -> bool {
-    true
-}
-
+/// 自动安装只在 Windows 上支持：fork 的发布只有 Windows MSI / 便携包资产。
+/// macOS 没有可下载的资产，Linux 自安装不做；两端都只报版本、跳发布页。
 pub fn auto_install_supported() -> bool {
-    !is_portable() && platform_supports_self_install()
+    cfg!(target_os = "windows") && !is_portable()
 }
 
 fn enabled() -> bool {
@@ -93,7 +88,7 @@ pub fn ready() -> Option<ReadyUpdate> {
     }
     pending_guard().as_ref().map(|pending| ReadyUpdate {
         version: pending.update.version.clone(),
-        notes: pending.update.body.clone(),
+        notes: pending.update.notes.clone(),
     })
 }
 
@@ -117,7 +112,7 @@ pub fn pending_bytes_for(version: &str) -> Option<Vec<u8>> {
 }
 
 /// 离线时的退路：检查不了更新，就装已经下好的那个版本（同样只复制、不取走）。
-pub fn any_pending() -> Option<(Update, Vec<u8>)> {
+pub fn any_pending() -> Option<(ReleaseUpdate, Vec<u8>)> {
     pending_guard()
         .as_ref()
         .map(|pending| (pending.update.clone(), pending.bytes.clone()))
@@ -156,20 +151,6 @@ pub fn begin_install() -> Option<InstallGuard> {
     }
 }
 
-pub fn build_updater(app: &AppHandle) -> Result<Updater, String> {
-    let builder = app.updater_builder();
-    // Windows 上 updater 以 `msiexec /passive /promptrestart` 安装 MSI。passive 没有模态框、
-    // 未指定重启选项时，安装目录里有文件被占用，Windows Installer 会不经确认直接重启系统
-    // （#8534）。`/promptrestart` 只对应 REBOOTPROMPT，挡不住这一点，因此显式追加
-    // REBOOT=ReallySuppress（即 `/norestart`）。旧版本的 updater 不带这个参数，
-    // 由 MSI 模板自身的 REBOOT 属性兜底。
-    #[cfg(target_os = "windows")]
-    let builder = builder.installer_arg("REBOOT=ReallySuppress");
-    builder
-        .build()
-        .map_err(|e| format!("初始化更新器失败: {e}"))
-}
-
 struct DownloadingFlag;
 
 impl Drop for DownloadingFlag {
@@ -178,7 +159,7 @@ impl Drop for DownloadingFlag {
     }
 }
 
-/// 检查并下载最新版本，放进缓存，然后通知前端和托盘。已经下好同一版本就直接返回。
+/// 检查 fork 的发布并下载最新 MSI，放进缓存，然后通知前端和托盘。已经下好同一版本就直接返回。
 /// 同时只跑一份：正在下载时再调用，返回当前缓存（可能为空）。
 pub async fn download_latest(app: &AppHandle) -> Result<Option<ReadyUpdate>, String> {
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
@@ -186,11 +167,10 @@ pub async fn download_latest(app: &AppHandle) -> Result<Option<ReadyUpdate>, Str
     }
     let _flag = DownloadingFlag;
 
-    let Some(update) = build_updater(app)?
-        .check()
-        .await
-        .map_err(|e| format!("检查更新失败: {e}"))?
-    else {
+    let releases = crate::app_update_release::fetch_releases().await?;
+    let Some(update) = crate::app_update_release::windows_msi_arch().and_then(|arch| {
+        crate::app_update_release::select_update(&releases, env!("CARGO_PKG_VERSION"), arch)
+    }) else {
         // 已是最新（或缓存的版本被撤回了）：缓存的包不能再装。
         discard_pending(app);
         return Ok(None);
@@ -204,16 +184,13 @@ pub async fn download_latest(app: &AppHandle) -> Result<Option<ReadyUpdate>, Str
     }
 
     log::info!("后台下载应用更新: {}", update.version);
-    // download() 内部会校验签名，拿到字节即说明包可信。
-    let bytes = update
-        .download(|_, _| {}, || {})
-        .await
-        .map_err(|e| format!("下载更新失败: {e}"))?;
+    // download() 内部核对大小和 sha256 摘要，拿到字节即说明包完整。
+    let bytes = crate::app_update_release::download(&update, |_, _| {}).await?;
     log::info!("应用更新已下载，等待用户确认安装: {}", update.version);
 
     let ready_update = ReadyUpdate {
         version: update.version.clone(),
-        notes: update.body.clone(),
+        notes: update.notes.clone(),
     };
     *pending_guard() = Some(PendingUpdate { update, bytes });
 

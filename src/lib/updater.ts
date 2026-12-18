@@ -1,4 +1,5 @@
 import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 
 export type UpdateChannel = "stable" | "beta";
 
@@ -7,6 +8,8 @@ export interface UpdateInfo {
   availableVersion: string;
   notes?: string;
   pubDate?: string;
+  /** fork 发布页该版本的地址：装不了的机器（macOS/Linux/便携版）手动去这下 */
+  releaseUrl?: string;
 }
 
 /** 自动更新在后台下好、等用户确认安装的版本（后端 `app_update::ReadyUpdate`）。 */
@@ -17,13 +20,13 @@ export interface ReadyUpdate {
 
 /** 后端 `app_update::AutoUpdateStatus`。 */
 export interface AutoUpdateStatus {
-  /** 这台机器能不能自动安装（便携版、Linux 非 AppImage 不行） */
+  /** 这台机器能不能自动安装（便携版、macOS、Linux 不行） */
   supported: boolean;
   /** 自动下载开关是否打开 */
   enabled: boolean;
   downloading: boolean;
   ready: ReadyUpdate | null;
-  /** 有应用在用路由服务：重启会切断进行中的请求 */
+  /** 有应用在用路由服务（重启会切断进行中的请求），随 refreshAutoUpdate 更新 */
   routingInUse: boolean;
 }
 
@@ -43,26 +46,32 @@ export async function getCurrentVersion(): Promise<string> {
   }
 }
 
+interface AppUpdateInfo {
+  version: string;
+  notes?: string | null;
+  pubDate?: string | null;
+  releaseUrl: string;
+}
+
 export async function checkForUpdate(
-  opts: CheckOptions = {},
+  _opts: CheckOptions = {},
 ): Promise<
   { status: "up-to-date" } | { status: "available"; info: UpdateInfo }
 > {
-  // 动态引入，避免在未安装插件时导致打包期问题
-  const { check } = await import("@tauri-apps/plugin-updater");
-
-  const currentVersion = await getCurrentVersion();
-  const update = await check({ timeout: opts.timeout ?? 30000 } as any);
+  // 更新来源是 fork 的 GitHub Releases（含 prerelease），由后端 `check_app_update` 读取；
+  // 不再走 Tauri updater 指向上游的签名端点。
+  const update = await invoke<AppUpdateInfo | null>("check_app_update");
 
   if (!update) {
     return { status: "up-to-date" };
   }
 
   const info: UpdateInfo = {
-    currentVersion,
-    availableVersion: (update as any).version ?? "",
-    notes: (update as any).notes,
-    pubDate: (update as any).date,
+    currentVersion: await getCurrentVersion(),
+    availableVersion: update.version,
+    notes: update.notes ?? undefined,
+    pubDate: update.pubDate ?? undefined,
+    releaseUrl: update.releaseUrl,
   };
 
   return { status: "available", info };

@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-18 应用更新改用 fork 发布](./2026-12-18_应用更新改用fork发布.md) — 自更新改读 fork 自己的 GitHub Releases（含 prerelease），MSI 下载走 gh.lovemoe.net 代理并核对 sha256；自动安装仅 Windows，macOS/Linux/便携版跳 fork 发布页手动下载；不再调用 Tauri updater。
 - [2026-12-18 合并上游修复 Antigravity 统一登录切号](./2026-12-18_合并上游修复Antigravity统一登录切号.md) — 合并上游 4b7132360，Antigravity 改按 Unified Google Session 槽位读写钥匙串，修复切号无效与当日用量记为 `_agy_session` 导致家庭组收不到上报；schema v32 合并上游 Qoder 与 fork Windsurf 列；低额度提醒每周期每级只弹一次；发布 v4.0.60。
 - [2026-12-16 家庭组手动重置额度](./2026-12-16_家庭组手动重置额度.md) — 应用内新增“重置额度”按钮，只保留当前 Gemini 周期（Claude/GPT 按自身周期）的本机额度增量并强制重新上报；每周费用、费用占比告警改按本重置周期计算。发布 v4.0.58（Actions 只打 Windows/Linux）。
 - [2026-12-13 家庭组额度池分开统计与周期清零](./2026-12-13_家庭组额度池分开统计与周期清零.md) — Gemini 与 Claude / GPT 额度分池记录（客户端按池拆分会话与额度增量、服务端分池汇总），重置时间一过按周期清零，仪表盘与应用内成员颜色唯一；版本 4.0.57。

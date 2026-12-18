@@ -4,6 +4,7 @@ mod agy_smoke_tests;
 mod app_config;
 mod app_store;
 mod app_update;
+mod app_update_release;
 mod auto_launch;
 mod claude_desktop_config;
 mod claude_mcp;
@@ -1778,6 +1779,7 @@ pub fn run() {
             commands::get_auto_update_status,
             commands::download_app_update,
             commands::check_app_update_available,
+            commands::check_app_update,
             commands::check_for_updates,
             commands::open_portable_update_download,
             commands::is_portable_mode,
