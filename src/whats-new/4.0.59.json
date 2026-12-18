@@ -3,10 +3,10 @@
   "items": [
     {
       "type": "fix",
-      "zh": "适配 Antigravity 统一 Google 登录，修复切号无效、家庭组收不到当日用量",
-      "zh-TW": "適配 Antigravity 統一 Google 登入，修復切號無效、家庭組收不到當日用量",
+      "zh": "适配 Antigravity 统一登录，修复切号和家庭组用量上报",
+      "zh-TW": "適配 Antigravity 統一登入，修復切號和家庭組用量上報",
       "en": "Support Antigravity unified Google sign-in, fixing account switching and family usage reports",
-      "ja": "Antigravity の統合 Google ログインに対応し、アカウント切替と家族使用量の報告を修正"
+      "ja": "Antigravity 統合ログインに対応し、切替と使用量報告を修正"
     },
     {
       "type": "fix",
