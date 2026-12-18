@@ -1,0 +1,19 @@
+{
+  "version": "4.0.61",
+  "items": [
+    {
+      "type": "new",
+      "zh": "Windows 自动检查 fork 预发布并下载 MSI 更新",
+      "zh-TW": "Windows 自動檢查 fork 預發布並下載 MSI 更新",
+      "en": "Windows checks fork prereleases and downloads the MSI with SHA-256 verification",
+      "ja": "Windows は fork のプレリリースを確認し MSI を SHA-256 検証付きで取得"
+    },
+    {
+      "type": "improve",
+      "zh": "更新包经 gh.lovemoe.net 代理下载，失败时直连 GitHub",
+      "zh-TW": "更新包經 gh.lovemoe.net 代理下載，失敗時直連 GitHub",
+      "en": "Updates download via the gh.lovemoe.net proxy, falling back to GitHub",
+      "ja": "更新は gh.lovemoe.net 経由で取得し、失敗時は GitHub に直接接続"
+    }
+  ]
+}
