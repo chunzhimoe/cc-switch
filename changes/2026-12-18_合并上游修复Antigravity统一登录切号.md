@@ -26,3 +26,9 @@
 
 ## Git
 - 分支 `feat/droid`，以 merge commit 合入 `upstream/main`；推送状态见最终回复。
+
+## 追加修复：家庭组低额度提醒每个周期只提醒一次
+- 根因：`evaluate_alerts` 的 `low_quota` 键只有 `{account}:low_quota:{tier}`，只靠冷却时间限频；额度池耗尽后会低于阈值数天，冷却一到就重复弹窗，手动同步或手动重置传入 `bypass_cooldown=true` 时更会立即再弹。
+- 新行为：低额度键改为 `{account}:low_quota:{tier}:{cycle}:{level}`，`cycle` 取该层额度的重置时间，没有重置时间时取当前 UTC 日期；`level` 区分 `low` 与 `critical`。相同周期和级别只弹一次，忽略冷却 bypass；从 low 升级到 critical 最多再弹一次。其他费用/占比/周额度提醒的冷却和 bypass 行为不变。
+- 同时修剪 8 天前的提醒历史，避免本地状态无限增长；冷却上限为 1440 分钟，因此修剪不会影响既有冷却。
+- 测试：调整 `evaluate_alerts_fire_and_respect_cooldown` 用冷却型提醒验证 bypass；新增 `low_quota_alert_fires_once_per_cycle_and_level`、`low_quota_alert_without_reset_time_fires_once_per_utc_day` 和 `alert_history_prunes_entries_older_than_eight_days`。受本机 AGENTS.md 限制未执行 Rust 测试，状态为 pending CI。

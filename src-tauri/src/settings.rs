@@ -73,13 +73,13 @@ pub struct VisibleApps {
     pub opencode: bool,
     #[serde(default = "default_true")]
     pub openclaw: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub hermes: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub windsurf: bool,
     #[serde(default = "default_true")]
     pub pi: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub omp: bool,
     #[serde(default = "default_true")]
     pub mcode: bool,
@@ -113,8 +113,8 @@ impl Default for VisibleApps {
             grokbuild: true,
             opencode: true,
             openclaw: true,
-            hermes: false,   // 默认不显示，需用户手动启用
-            windsurf: false, // 默认不显示，需用户手动启用
+            hermes: true,
+            windsurf: true,
             pi: true,
             mcode: true,
             kimi: true,

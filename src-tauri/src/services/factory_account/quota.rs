@@ -68,6 +68,7 @@ fn window_tier(window: &Value, name: &str) -> Option<QuotaTier> {
         name: name.to_string(),
         utilization: used.clamp(0.0, 100.0),
         resets_at: window.get("windowEnd").and_then(window_end_iso),
+        pace_window: Default::default(),
         used_value_usd: None,
         max_value_usd: None,
     })

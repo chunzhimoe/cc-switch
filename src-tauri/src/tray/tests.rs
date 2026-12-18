@@ -185,6 +185,8 @@ fn tray_lists_every_app_in_sidebar_order() {
             "CodeBuddy CLI",
             "ZCode",
             "Qoder CLI",
+            "Factory Droid",
+            "Windsurf",
         ]
     );
     // 新应用接进来时别再漏掉托盘。
@@ -3318,12 +3320,13 @@ fn shown_tray_apps_follow_app_page_order_and_visibility() {
         ..Default::default()
     };
     // 全部应用（含累加式）都按 appOrder 进托盘；Claude Desktop 被隐藏；没排过的应用
-    // 跟在默认顺序里它们前一个应用之后。Hermes 和 Windsurf 在这个分叉里默认隐藏。
+    // 跟在默认顺序里它们前一个应用之后。
     assert_eq!(
         shown_tray_apps(&settings),
         vec![
             AppType::OpenCode,
             AppType::OpenClaw,
+            AppType::Hermes,
             AppType::Pi,
             AppType::Mcode,
             AppType::Kimi,
@@ -3336,6 +3339,7 @@ fn shown_tray_apps_follow_app_page_order_and_visibility() {
             AppType::ZCode,
             AppType::Qoder,
             AppType::Droid,
+            AppType::Windsurf,
             AppType::Codex,
             AppType::Gemini,
             AppType::GrokBuild,
@@ -3344,11 +3348,7 @@ fn shown_tray_apps_follow_app_page_order_and_visibility() {
     );
     assert_eq!(
         shown_tray_apps(&crate::settings::AppSettings::default()),
-        TRAY_APPS
-            .iter()
-            .filter(|app| !matches!(app, AppType::Hermes | AppType::Windsurf))
-            .cloned()
-            .collect::<Vec<_>>()
+        TRAY_APPS.to_vec()
     );
 }
 

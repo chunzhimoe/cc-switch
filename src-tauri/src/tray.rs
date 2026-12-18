@@ -995,20 +995,23 @@ fn calendar_month_window_seconds(resets_at: &str) -> Option<u64> {
 /// 托盘额度档位的周期总秒数（供托盘面板绘制时间进度闸刀）；非周期档位返回 `None`。
 fn tier_window_seconds(group: TierGroup, tier_name: &str, resets_at: Option<&str>) -> Option<u64> {
     match group {
-        TierGroup::FiveHour | TierGroup::AgyGeminiFiveHour | TierGroup::AgyThirdPartyFiveHour => {
-            Some(FIVE_HOUR_SECS)
-        }
+        TierGroup::FiveHour
+        | TierGroup::AgyGeminiFiveHour
+        | TierGroup::AgyThirdPartyFiveHour
+        | TierGroup::DroidCoreFiveHour => Some(FIVE_HOUR_SECS),
         TierGroup::Weekly
         | TierGroup::Fable
         | TierGroup::AgyGeminiWeekly
         | TierGroup::AgyThirdPartyWeekly
-        | TierGroup::AgyArgon => Some(SEVEN_DAY_SECS),
+        | TierGroup::AgyArgon
+        | TierGroup::DroidCoreWeekly => Some(SEVEN_DAY_SECS),
         TierGroup::GeminiPro | TierGroup::GeminiFlash | TierGroup::GeminiFlashLite => {
             Some(DAY_SECS)
         }
         TierGroup::Monthly if tier_name == crate::services::subscription::TIER_THIRTY_DAY => {
             Some(THIRTY_DAY_SECS)
         }
+        TierGroup::DroidCoreThirtyDay => Some(THIRTY_DAY_SECS),
         TierGroup::Monthly
         | TierGroup::KimiMonthlyTotal
         | TierGroup::KimiMonthlyCode

@@ -21,6 +21,7 @@ const MAX_HOURLY_BUCKETS_PER_ACCOUNT: i64 = 500;
 const MAX_REPORTED_HOURLY_KEYS_PER_ACCOUNT: usize = 2000;
 const MAX_REPORTED_SLICE_KEYS_PER_ACCOUNT: usize = 2000;
 const QUOTA_SAMPLE_STALE_SECS: i64 = 15 * 60;
+const ALERT_HISTORY_RETENTION_SECS: i64 = 8 * 24 * 60 * 60;
 const HTTP_TIMEOUT_SECS: u64 = 15;
 pub const EVENT_AGY_FAMILY_ALERT: &str = "agy-family-alert";
 static REPORT_MUTEX: LazyLock<tokio::sync::Mutex<()>> =
@@ -1409,6 +1410,7 @@ pub fn evaluate_alerts(
     last_fired: &mut HashMap<String, i64>,
     bypass_cooldown: bool,
 ) -> Vec<AgyFamilyAlert> {
+    last_fired.retain(|_, fired| now_secs.saturating_sub(*fired) <= ALERT_HISTORY_RETENTION_SECS);
     if !config.alerts_enabled {
         return Vec::new();
     }
@@ -1556,15 +1558,28 @@ pub fn evaluate_alerts(
     if let Some((limit, quota)) = quota_with_limit {
         for tier in &quota.tiers {
             if tier.remaining_pct <= limit {
-                push_if_due(alert(
-                    format!("{account_key}:low_quota:{}", tier.name),
+                let critical = tier.remaining_pct <= 5.0;
+                let level = if critical { "critical" } else { "low" };
+                let cycle = tier
+                    .resets_at
+                    .as_deref()
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| utc_date_secs(now_secs));
+                let key = format!("{account_key}:low_quota:{}:{cycle}:{level}", tier.name);
+                if last_fired.contains_key(&key) {
+                    continue;
+                }
+                last_fired.insert(key.clone(), now_secs);
+                alerts.push(alert(
+                    key,
                     "low_quota",
                     "剩余额度偏低",
                     format!(
                         "{} 剩余 {:.1}%，低于阈值 {:.1}%",
                         tier.name, tier.remaining_pct, limit
                     ),
-                    tier.remaining_pct <= 5.0,
+                    critical,
                     tier.remaining_pct,
                     limit,
                     account_key,
@@ -2023,6 +2038,7 @@ mod tests {
                     name: name.into(),
                     utilization,
                     resets_at: resets_at.map(str::to_string),
+                    pace_window: Default::default(),
                     used_value_usd: None,
                     max_value_usd: None,
                 })
@@ -2694,6 +2710,27 @@ mod tests {
         }
     }
 
+    fn low_quota_config() -> AgyFamilyConfig {
+        AgyFamilyConfig {
+            weekly_quota_pct_limit: None,
+            low_quota_remaining_pct: Some(20.0),
+            alert_cooldown_mins: 3,
+            ..Default::default()
+        }
+    }
+
+    fn quota_snapshot(remaining_pct: f64, resets_at: Option<&str>) -> FamilyLatestQuota {
+        FamilyLatestQuota {
+            tiers: vec![FamilyQuotaTier {
+                name: "agy_third_party_weekly".into(),
+                utilization: 100.0 - remaining_pct,
+                remaining_pct,
+                resets_at: resets_at.map(str::to_string),
+            }],
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn evaluate_alerts_fire_and_respect_cooldown() {
         let config = AgyFamilyConfig {
@@ -2737,7 +2774,14 @@ mod tests {
         let bypass = evaluate_alerts(
             &config, "family", &today, &weekly, None, None, 1002, &mut fired, true,
         );
-        assert_eq!(bypass.len(), alerts.len());
+        assert_eq!(bypass.len(), 4);
+        assert!(bypass.iter().all(|alert| alert.kind != "low_quota"));
+        for kind in ["daily_cost", "weekly_cost", "daily_tokens", "share_pct"] {
+            assert!(
+                bypass.iter().any(|alert| alert.kind == kind),
+                "bypass must re-fire cooldown alert {kind}"
+            );
+        }
         let expired = evaluate_alerts(
             &config,
             "family",
@@ -2749,7 +2793,182 @@ mod tests {
             &mut fired,
             false,
         );
-        assert_eq!(expired.len(), alerts.len());
+        assert_eq!(expired.len(), 4);
+        assert!(expired.iter().all(|alert| alert.kind != "low_quota"));
+    }
+
+    #[test]
+    fn low_quota_alert_fires_once_per_cycle_and_level() {
+        let config = low_quota_config();
+        let today = FamilySummary::default();
+        let weekly = FamilySummary::default();
+        let reset_one = "2026-12-20T03:24:19Z";
+        let reset_two = "2026-12-27T03:24:19Z";
+        let mut fired = HashMap::new();
+
+        let low_quota = quota_snapshot(15.0, Some(reset_one));
+        let first = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            None,
+            Some(&low_quota),
+            1000,
+            &mut fired,
+            false,
+        );
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].severity, "warning");
+        assert_eq!(
+            first[0].key,
+            format!("family:low_quota:agy_third_party_weekly:{reset_one}:low")
+        );
+
+        for bypass in [false, true] {
+            let repeat = evaluate_alerts(
+                &config,
+                "family",
+                &today,
+                &weekly,
+                None,
+                Some(&low_quota),
+                1000 + 10 * 60,
+                &mut fired,
+                bypass,
+            );
+            assert!(repeat.is_empty(), "bypass={bypass}");
+        }
+
+        let critical_quota = quota_snapshot(0.0, Some(reset_one));
+        let critical = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            None,
+            Some(&critical_quota),
+            1001 + 10 * 60,
+            &mut fired,
+            true,
+        );
+        assert_eq!(critical.len(), 1);
+        assert_eq!(critical[0].severity, "critical");
+        assert_eq!(
+            critical[0].key,
+            format!("family:low_quota:agy_third_party_weekly:{reset_one}:critical")
+        );
+        let repeat_critical = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            None,
+            Some(&critical_quota),
+            1002 + 10 * 60,
+            &mut fired,
+            true,
+        );
+        assert!(repeat_critical.is_empty());
+
+        let next_cycle = quota_snapshot(10.0, Some(reset_two));
+        let reset_alert = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            None,
+            Some(&next_cycle),
+            1003 + 10 * 60,
+            &mut fired,
+            false,
+        );
+        assert_eq!(reset_alert.len(), 1);
+        assert_eq!(reset_alert[0].severity, "warning");
+        assert_eq!(
+            reset_alert[0].key,
+            format!("family:low_quota:agy_third_party_weekly:{reset_two}:low")
+        );
+    }
+
+    #[test]
+    fn low_quota_alert_without_reset_time_fires_once_per_utc_day() {
+        let config = low_quota_config();
+        let today = FamilySummary::default();
+        let weekly = FamilySummary::default();
+        let quota = quota_snapshot(15.0, None);
+        let day_one = chrono::DateTime::parse_from_rfc3339("2026-12-16T12:00:00Z")
+            .unwrap()
+            .timestamp();
+        let mut fired = HashMap::new();
+
+        let first = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            None,
+            Some(&quota),
+            day_one,
+            &mut fired,
+            false,
+        );
+        assert_eq!(first.len(), 1);
+        assert_eq!(
+            first[0].key,
+            "family:low_quota:agy_third_party_weekly:2026-12-16:low"
+        );
+        let same_day = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            None,
+            Some(&quota),
+            day_one + 3600,
+            &mut fired,
+            true,
+        );
+        assert!(same_day.is_empty());
+        let next_day = evaluate_alerts(
+            &config,
+            "family",
+            &today,
+            &weekly,
+            None,
+            Some(&quota),
+            day_one + 86400,
+            &mut fired,
+            false,
+        );
+        assert_eq!(next_day.len(), 1);
+        assert_eq!(
+            next_day[0].key,
+            "family:low_quota:agy_third_party_weekly:2026-12-17:low"
+        );
+    }
+
+    #[test]
+    fn alert_history_prunes_entries_older_than_eight_days() {
+        let config = AgyFamilyConfig {
+            weekly_quota_pct_limit: None,
+            low_quota_remaining_pct: None,
+            ..Default::default()
+        };
+        let today = FamilySummary::default();
+        let weekly = FamilySummary::default();
+        let now = 100 * 86400;
+        let old = now - 9 * 86400;
+        let recent = now - 86400;
+        let mut fired = HashMap::from([("old".to_string(), old), ("recent".to_string(), recent)]);
+
+        let alerts = evaluate_alerts(
+            &config, "family", &today, &weekly, None, None, now, &mut fired, false,
+        );
+
+        assert!(alerts.is_empty());
+        assert!(!fired.contains_key("old"));
+        assert_eq!(fired.get("recent"), Some(&recent));
     }
 
     #[test]

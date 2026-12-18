@@ -112,11 +112,17 @@ describe("AppsPage layout, grouping and diagnostics", () => {
       );
 
       if (cached) {
-        expect(pendingIds.slice(0, 3)).toEqual(["codex", "qoder", "claude"]);
+        expect(pendingIds.slice(0, 4)).toEqual([
+          "codex",
+          "qoder",
+          "droid",
+          "claude",
+        ]);
         expect(pendingInstalledIds).toEqual(["codex"]);
       } else {
-        expect(pendingIds.slice(0, 4)).toEqual([
+        expect(pendingIds.slice(0, 5)).toEqual([
           "qoder",
+          "droid",
           "claude",
           "claude-desktop",
           "codex",
@@ -389,6 +395,7 @@ describe("AppsPage layout, grouping and diagnostics", () => {
     "codebuddy",
     "codex",
     "dsh",
+    "droid",
     "gemini",
     "copilot",
     "grokbuild",
@@ -400,6 +407,7 @@ describe("AppsPage layout, grouping and diagnostics", () => {
     "opencode",
     "pi",
     "qoder",
+    "windsurf",
     "workbuddy",
     "zcode",
   ];
@@ -408,7 +416,7 @@ describe("AppsPage layout, grouping and diagnostics", () => {
     missing.add("opencode").add("codex");
     await renderApps();
     expect(rowApps("appsPage.sectionInstalled")).toEqual(
-      APP_IDS.filter((app) => !missing.has(app)),
+      APP_IDS.filter((app) => app !== "windsurf" && !missing.has(app)),
     );
     expect(rowApps("appsPage.sectionNotInstalled")).toEqual([
       "codex",

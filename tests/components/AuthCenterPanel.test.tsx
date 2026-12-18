@@ -329,8 +329,8 @@ describe("AuthCenterPanel card order and visibility", () => {
       ["workbuddy", "bottom"],
       ["codebuddy", "bottom"],
       // Qoder 的账号区没有帮助气泡，不接 helpSide
-      ,
-      ,
+      ["qoder", undefined],
+      ["factory", "top"],
     ]);
 
     // 拖拽排序后：WorkBuddy 排在最前改为向下弹，Claude 排在最后改为向上弹

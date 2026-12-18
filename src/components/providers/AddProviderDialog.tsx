@@ -110,6 +110,20 @@ export function AddProviderDialog({
     },
     [formSessionToken],
   );
+  const [formReadyState, setFormReadyState] = useState({
+    token: formSessionToken,
+    ready: true,
+  });
+  const isFormReady =
+    formReadyState.token !== formSessionToken || formReadyState.ready;
+  const handleSubmitReadyChange = useCallback(
+    (ready: boolean) => {
+      if (currentFormSessionToken.current === formSessionToken) {
+        setFormReadyState({ token: formSessionToken, ready });
+      }
+    },
+    [formSessionToken],
+  );
   // 表单用了聚合的简化布局：页头应用名后标「聚合模式」
   const [stackLayoutState, setStackLayoutState] = useState({
     token: formSessionToken,
@@ -554,7 +568,7 @@ export function AddProviderDialog({
           form="provider-form"
           variant="solid"
           size="regular"
-          disabled={isFormSubmitting}
+          disabled={isFormSubmitting || !isFormReady}
         >
           {isFormSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
           {t("common.add")}
@@ -574,6 +588,7 @@ export function AddProviderDialog({
       // 表单里的「管理账号」叠在上面打开，别关掉弹窗丢了已填的内容；只有选预设那步才整体跳到授权中心
       onManageAuthAccounts={setAuthSettingsTarget}
       onSubmittingChange={handleSubmittingChange}
+      onSubmitReadyChange={handleSubmitReadyChange}
       onAccountLoginChange={handleAccountLoginChange}
       showButtons={false}
       claudeLiveBase={
