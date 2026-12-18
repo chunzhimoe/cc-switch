@@ -32,3 +32,8 @@
 - 新行为：低额度键改为 `{account}:low_quota:{tier}:{cycle}:{level}`，`cycle` 取该层额度的重置时间，没有重置时间时取当前 UTC 日期；`level` 区分 `low` 与 `critical`。相同周期和级别只弹一次，忽略冷却 bypass；从 low 升级到 critical 最多再弹一次。其他费用/占比/周额度提醒的冷却和 bypass 行为不变。
 - 同时修剪 8 天前的提醒历史，避免本地状态无限增长；冷却上限为 1440 分钟，因此修剪不会影响既有冷却。
 - 测试：调整 `evaluate_alerts_fire_and_respect_cooldown` 用冷却型提醒验证 bypass；新增 `low_quota_alert_fires_once_per_cycle_and_level`、`low_quota_alert_without_reset_time_fires_once_per_utc_day` 和 `alert_history_prunes_entries_older_than_eight_days`。受本机 AGENTS.md 限制未执行 Rust 测试，状态为 pending CI。
+
+## 发布 v4.0.59
+- `package.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`（cc-switch 包）、`src-tauri/tauri.conf.json` 升到 4.0.59；新增 `src/whats-new/4.0.59.json`。
+- 发布前 CI run 50248645737（`c1ad2eef7`）全部通过：Ubuntu / Windows / macOS 后端检查与前端测试，包括 `low_quota_alert_fires_once_per_cycle_and_level`、`migrate_v30_to_v32_adds_windsurf_columns_with_default_disabled`、`unified_flag_controls_slot_routing_and_bidirectional_switching`。
+- tag `v4.0.59` 触发 Actions 打 Windows / Linux 包；macOS DMG 应用户要求本机单独构建。

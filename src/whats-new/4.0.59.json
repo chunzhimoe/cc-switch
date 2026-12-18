@@ -1,0 +1,26 @@
+{
+  "version": "4.0.59",
+  "items": [
+    {
+      "type": "fix",
+      "zh": "适配 Antigravity 统一 Google 登录，修复切号无效、家庭组收不到当日用量",
+      "zh-TW": "適配 Antigravity 統一 Google 登入，修復切號無效、家庭組收不到當日用量",
+      "en": "Support Antigravity unified Google sign-in, fixing account switching and family usage reports",
+      "ja": "Antigravity の統合 Google ログインに対応し、アカウント切替と家族使用量の報告を修正"
+    },
+    {
+      "type": "fix",
+      "zh": "家庭组低额度提醒每个重置周期只弹一次，不再反复弹窗",
+      "zh-TW": "家庭組低額度提醒每個重置週期只彈一次，不再反覆彈窗",
+      "en": "Family low-quota alerts show once per reset cycle instead of repeating",
+      "ja": "家族の残量低下アラートはリセット周期ごとに一度だけ表示"
+    },
+    {
+      "type": "new",
+      "zh": "同步上游 cc-switch 最新改动，新增 Qoder CLI 等应用支持",
+      "zh-TW": "同步上游 cc-switch 最新改動，新增 Qoder CLI 等應用支援",
+      "en": "Sync the latest upstream cc-switch changes, including Qoder CLI support",
+      "ja": "上流 cc-switch の最新変更を取り込み、Qoder CLI などに対応"
+    }
+  ]
+}
