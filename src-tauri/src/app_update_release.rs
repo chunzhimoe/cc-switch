@@ -270,7 +270,7 @@ pub async fn fetch_releases() -> Result<Vec<serde_json::Value>, String> {
 async fn download_from(
     url: &str,
     update: &ReleaseUpdate,
-    progress: &mut dyn FnMut(u64, Option<u64>),
+    progress: &mut (dyn FnMut(u64, Option<u64>) + Send),
 ) -> Result<Vec<u8>, String> {
     use futures::StreamExt;
     let response = crate::proxy::http_client::get()
@@ -302,7 +302,7 @@ async fn download_from(
 /// 下载安装包：先走 GitHub 代理，任何失败（网络、非 2xx、大小或哈希不符）记录后直连重试一次。
 pub async fn download(
     update: &ReleaseUpdate,
-    mut progress: impl FnMut(u64, Option<u64>),
+    mut progress: impl FnMut(u64, Option<u64>) + Send,
 ) -> Result<Vec<u8>, String> {
     let proxied = proxied_download_url(&update.download_url);
     let proxy_error = match download_from(&proxied, update, &mut progress).await {
