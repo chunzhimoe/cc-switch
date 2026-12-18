@@ -33,7 +33,8 @@
 - 同时修剪 8 天前的提醒历史，避免本地状态无限增长；冷却上限为 1440 分钟，因此修剪不会影响既有冷却。
 - 测试：调整 `evaluate_alerts_fire_and_respect_cooldown` 用冷却型提醒验证 bypass；新增 `low_quota_alert_fires_once_per_cycle_and_level`、`low_quota_alert_without_reset_time_fires_once_per_utc_day` 和 `alert_history_prunes_entries_older_than_eight_days`。受本机 AGENTS.md 限制未执行 Rust 测试，状态为 pending CI。
 
-## 发布 v4.0.59
-- `package.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`（cc-switch 包）、`src-tauri/tauri.conf.json` 升到 4.0.59；新增 `src/whats-new/4.0.59.json`。
+## 发布 v4.0.60
+- `package.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`（cc-switch 包）、`src-tauri/tauri.conf.json` 升到 4.0.60；应用内摘要为 `src/whats-new/4.0.60.json`。
 - 发布前 CI run 50248645737（`c1ad2eef7`）全部通过：Ubuntu / Windows / macOS 后端检查与前端测试，包括 `low_quota_alert_fires_once_per_cycle_and_level`、`migrate_v30_to_v32_adds_windsurf_columns_with_default_disabled`、`unified_flag_controls_slot_routing_and_bidirectional_switching`。
-- tag `v4.0.59` 触发 Actions 打 Windows / Linux 包；macOS DMG 应用户要求本机单独构建。
+- 先打的 tag `v4.0.59`（`88dd610e2`）在 Release workflow 的应用内摘要长度检查失败（第一条中文/繁中超过 40 字、日文超过 50 字），未构建也未发布 Release；按用户选择不改写远端 tag，缩短文案后改发 v4.0.60。`v4.0.59` tag 保留在远端但没有对应 Release。
+- tag `v4.0.60` 触发 Actions 打 Windows / Linux 包；macOS DMG 应用户要求本机单独构建。
