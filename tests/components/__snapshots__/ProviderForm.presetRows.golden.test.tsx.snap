@@ -17,7 +17,6 @@ exports[`ProviderForm 预设新增行金标 > claude > AWS Bedrock (API Key) 1`]
     "presetCategory": "cloud_provider",
     "presetId": "claude-<index>",
     "settingsConfig": {
-      "autoCompactWindow": 400000,
       "env": {
         "ANTHROPIC_BASE_URL": "https://bedrock-runtime.us-east-1.amazonaws.com",
         "ANTHROPIC_DEFAULT_HAIKU_MODEL": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
@@ -26,37 +25,10 @@ exports[`ProviderForm 预设新增行金标 > claude > AWS Bedrock (API Key) 1`]
         "ANTHROPIC_MODEL": "global.anthropic.claude-opus-5",
         "AWS_BEARER_TOKEN_BEDROCK": "sk-golden-test",
         "AWS_REGION": "us-east-1",
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000",
-        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "400000",
         "CLAUDE_CODE_USE_BEDROCK": "1",
       },
     },
     "websiteUrl": "https://aws.amazon.com/bedrock/",
-  },
-}
-`;
-
-exports[`ProviderForm 预设新增行金标 > claude > Claude Official 1`] = `
-{
-  "apiKeyLocations": [],
-  "row": {
-    "icon": "anthropic",
-    "iconColor": "#D4915D",
-    "meta": {
-      "endpointAutoSelect": true,
-    },
-    "name": "Claude Official",
-    "notes": "",
-    "presetCategory": "official",
-    "presetId": "claude-<index>",
-    "settingsConfig": {
-      "autoCompactWindow": 400000,
-      "env": {
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000",
-        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "400000",
-      },
-    },
-    "websiteUrl": "https://www.anthropic.com/claude-code",
   },
 }
 `;
@@ -78,13 +50,10 @@ exports[`ProviderForm 预设新增行金标 > claude > E-FlowCode 1`] = `
     "presetCategory": "third_party",
     "presetId": "claude-<index>",
     "settingsConfig": {
-      "autoCompactWindow": 400000,
       "env": {
         "ANTHROPIC_AUTH_TOKEN": "sk-golden-test",
         "ANTHROPIC_BASE_URL": "https://e-flowcode.cc",
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000",
         "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
-        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "400000",
         "ENABLE_TOOL_SEARCH": "true",
       },
     },
@@ -110,7 +79,6 @@ exports[`ProviderForm 预设新增行金标 > claude > Kimi For Coding 1`] = `
     "presetCategory": "cn_official",
     "presetId": "claude-<index>",
     "settingsConfig": {
-      "autoCompactWindow": 400000,
       "env": {
         "ANTHROPIC_AUTH_TOKEN": "sk-golden-test",
         "ANTHROPIC_BASE_URL": "https://api.kimi.com/coding/",
@@ -145,7 +113,6 @@ exports[`ProviderForm 预设新增行金标 > claude > Nvidia 1`] = `
     "presetCategory": "aggregator",
     "presetId": "claude-<index>",
     "settingsConfig": {
-      "autoCompactWindow": 400000,
       "env": {
         "ANTHROPIC_AUTH_TOKEN": "sk-golden-test",
         "ANTHROPIC_BASE_URL": "https://integrate.api.nvidia.com",
@@ -153,9 +120,7 @@ exports[`ProviderForm 预设新增行金标 > claude > Nvidia 1`] = `
         "ANTHROPIC_DEFAULT_OPUS_MODEL": "moonshotai/kimi-k2.6",
         "ANTHROPIC_DEFAULT_SONNET_MODEL": "moonshotai/kimi-k2.6",
         "ANTHROPIC_MODEL": "moonshotai/kimi-k2.6",
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000",
         "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
-        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "400000",
       },
     },
     "websiteUrl": "https://build.nvidia.com",
@@ -180,13 +145,10 @@ exports[`ProviderForm 预设新增行金标 > claude > RelaxyCode 1`] = `
     "presetCategory": "third_party",
     "presetId": "claude-<index>",
     "settingsConfig": {
-      "autoCompactWindow": 400000,
       "env": {
         "ANTHROPIC_AUTH_TOKEN": "sk-golden-test",
         "ANTHROPIC_BASE_URL": "https://www.relaxycode.com",
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000",
         "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
-        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "400000",
       },
     },
     "websiteUrl": "https://www.relaxycode.com",
@@ -215,7 +177,7 @@ exports[`ProviderForm 预设新增行金标 > codex > E-FlowCode 1`] = `
         "OPENAI_API_KEY": "sk-golden-test",
       },
       "config": "model_provider = "custom"
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 
 [model_providers.custom]

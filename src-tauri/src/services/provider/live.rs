@@ -41,6 +41,8 @@ pub(crate) fn provider_exists_in_live_config(
         AppType::Omp => Ok(crate::omp_config::get_providers()?.contains_key(provider_id)),
         AppType::Codebuddy => crate::codebuddy_config::provider_key_exists(provider_id),
         AppType::Copilot => crate::copilot_config::provider_key_exists(provider_id),
+        AppType::Qoder => crate::qoder_models::providers(crate::qoder_config::current_edition())
+            .map(|providers| providers.contains_key(provider_id)),
         AppType::WorkBuddy => crate::workbuddy_config::get_providers()
             .map(|providers| providers.contains_key(provider_id)),
         AppType::ZCode => crate::zcode_config::get_providers()
@@ -84,6 +86,7 @@ pub(crate) fn remove_provider_from_live(
         | AppType::Dsh
         | AppType::Agy
         | AppType::Omp
+        | AppType::Qoder
         | AppType::Copilot
         | AppType::Windsurf => Err(AppError::Message(format!(
             "App {} does not support remove from live config",
@@ -365,6 +368,7 @@ fn settings_contain_common_config(app_type: &AppType, settings: &Value, snippet:
         | AppType::WorkBuddy
         | AppType::Codebuddy
         | AppType::ZCode
+        | AppType::Qoder
         | AppType::Droid
         | AppType::Windsurf
         | AppType::ClaudeDesktop => false,
@@ -452,6 +456,7 @@ pub(crate) fn remove_common_config_from_settings(
         | AppType::WorkBuddy
         | AppType::Codebuddy
         | AppType::ZCode
+        | AppType::Qoder
         | AppType::Droid
         | AppType::Windsurf => Ok(settings.clone()),
     }
@@ -618,6 +623,12 @@ pub(crate) fn codex_managed_oauth_live_auth(
 /// Write live configuration snapshot for a provider
 pub(crate) fn write_live_snapshot(app_type: &AppType, provider: &Provider) -> Result<(), AppError> {
     match app_type {
+        // Qoder 的条目和库由 `services::provider::qoder` 在同一个操作里提交
+        AppType::Qoder => {
+            return Err(AppError::InvalidInput(
+                "Qoder providers are written by the Qoder provider service".into(),
+            ));
+        }
         AppType::Claude => {
             return Err(AppError::localized(
                 "claude.live.requires_engine",
@@ -869,6 +880,13 @@ pub(crate) fn write_live_snapshot(app_type: &AppType, provider: &Provider) -> Re
 /// Used for OpenCode and other additive mode applications.
 fn sync_all_providers_to_live(state: &AppState, app_type: &AppType) -> Result<(), AppError> {
     let providers = state.db.get_all_providers(app_type)?;
+    // WorkBuddy 两个版本共用卡片，库里的「已添加」标记不分版本：只刷新当前版本 models.json
+    // 里已有的卡，否则只在另一版添加过的卡会连 Key 一起写进当前版本。
+    let workbuddy_added = if *app_type == AppType::WorkBuddy {
+        Some(crate::workbuddy_config::get_providers()?)
+    } else {
+        None
+    };
     let mut synced_count = 0usize;
     // 一家写失败不拦其余各家（逐家写入是幂等的），但失败要报给调用方，不能当成功。
     let mut failures = Vec::new();
@@ -879,6 +897,12 @@ fn sync_all_providers_to_live(state: &AppState, app_type: &AppType) -> Result<()
             .as_ref()
             .and_then(|meta| meta.live_config_managed)
             == Some(false)
+        {
+            continue;
+        }
+        if workbuddy_added
+            .as_ref()
+            .is_some_and(|added| !added.contains_key(&provider.id))
         {
             continue;
         }
@@ -1059,6 +1083,7 @@ pub fn sync_current_to_live(state: &AppState) -> Result<(), AppError> {
                 | AppType::Omp
                 | AppType::Codebuddy
                 | AppType::Copilot
+                | AppType::Qoder
         ) {
             continue;
         }
@@ -1216,6 +1241,9 @@ pub fn read_live_settings(app_type: AppType) -> Result<Value, AppError> {
         }
         AppType::Mcode => Ok(json!(crate::mcode_config::get_providers()?)),
         AppType::ZCode => Ok(json!(crate::zcode_config::get_providers()?)),
+        AppType::Qoder => Ok(json!(crate::qoder_models::providers(
+            crate::qoder_config::current_edition()
+        )?)),
         AppType::Droid => Ok(json!(crate::droid_config::get_providers()?)),
         AppType::Kimi => Ok(json!(crate::kimi_config::get_providers()?)),
         AppType::Dsh => Ok(json!(crate::dsh_config::get_providers()?)),
@@ -1387,8 +1415,9 @@ pub fn import_default_config(state: &AppState, app_type: AppType) -> Result<bool
         | AppType::WorkBuddy
         | AppType::Codebuddy
         | AppType::ZCode
+        | AppType::Qoder
         | AppType::Droid => {
-            unreachable!("additive mode apps are handled by early return")
+            unreachable!("additive mode apps and Qoder are handled by early return")
         }
     };
 
@@ -1626,18 +1655,15 @@ pub fn import_zcode_providers_from_live(state: &AppState) -> Result<usize, AppEr
             continue;
         }
 
-        let name = settings_config
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .unwrap_or_else(|| id.clone());
-
         if existing_ids.contains(&id) {
             match state.db.get_provider_by_id(&id, &AppType::ZCode) {
                 Ok(Some(existing)) => {
                     // 字段级合并：只覆盖 ZCode 原生配置里真正存在的字段，
                     // 保留用户在 CC Switch 里改过的其余内容（如 notes、category）。
                     let merged = merge_zcode_settings(&existing.settings_config, &settings_config);
+                    let name = zcode_renamed_in_live(&existing.settings_config, &settings_config)
+                        .unwrap_or(&existing.name)
+                        .to_owned();
                     if existing.settings_config != merged || existing.name != name {
                         let mut provider = existing;
                         provider.name = name;
@@ -1660,6 +1686,9 @@ pub fn import_zcode_providers_from_live(state: &AppState) -> Result<usize, AppEr
             continue;
         }
 
+        let name = zcode_display_name(&settings_config)
+            .unwrap_or(&id)
+            .to_owned();
         let mut provider = Provider::with_id(id.clone(), name, settings_config, None);
         provider.meta = Some(crate::provider::ProviderMeta {
             live_config_managed: Some(true),
@@ -1676,6 +1705,21 @@ pub fn import_zcode_providers_from_live(state: &AppState) -> Result<usize, AppEr
     }
 
     Ok(imported + updated)
+}
+
+/// ZCode 里显示的名称（规则的 `providerName`）。可以不填，和 CC Switch 的卡片名是两回事。
+fn zcode_display_name(settings: &Value) -> Option<&str> {
+    settings
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+}
+
+/// 用户在 ZCode 里改过的新名称。没填，或者还是上次写进去的那个，都返回 None：
+/// 这时卡片名归 CC Switch，不能拿标识或旧名称盖掉。
+fn zcode_renamed_in_live<'a>(current: &Value, live: &'a Value) -> Option<&'a str> {
+    zcode_display_name(live).filter(|name| zcode_display_name(current) != Some(*name))
 }
 
 /// 从 Droid 的 `~/.factory/settings.json` 的 `customModels` 导入供应商到数据库。

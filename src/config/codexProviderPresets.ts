@@ -74,6 +74,7 @@ export function generateThirdPartyConfig(
     // requires_openai_auth = true 会被后端 keyless 安全闸拒绝切换
     // （provider.codex.config.official_auth_fallback）。
     requiresOpenAiAuth?: boolean;
+    reasoningEffort?: string;
   },
 ): string {
   const tomlString = (value: string) => JSON.stringify(value);
@@ -81,7 +82,7 @@ export function generateThirdPartyConfig(
 
   return `model_provider = "custom"
 model = ${tomlString(modelName)}
-model_reasoning_effort = "high"
+model_reasoning_effort = ${tomlString(options?.reasoningEffort ?? "high")}
 
 [model_providers.custom]
 name = ${tomlString(providerName)}
@@ -182,27 +183,46 @@ const streamLakeModels = (): CodexCatalogModel[] =>
     },
   ]);
 
-const miniMaxModels = (): CodexCatalogModel[] =>
+const miniMaxPaygModelEntries = [
+  {
+    model: "MiniMax-M4",
+    displayName: "MiniMax-M4",
+    contextWindow: 1000000,
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
+    defaultReasoningLevel: "max",
+    supportsParallelToolCalls: true,
+    inputModalities: ["text", "image"],
+    baseInstructions:
+      "You are Codex, a coding agent based on MiniMax-M4. You and the user share the same workspace and collaborate to achieve the user's goals.",
+  },
+  {
+    model: "MiniMax-M3.1-Flash",
+    displayName: "MiniMax-M3.1-Flash",
+    contextWindow: 1000000,
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
+    supportsParallelToolCalls: true,
+    inputModalities: ["text", "image"],
+    baseInstructions:
+      "You are Codex, a coding agent based on MiniMax-M3.1-Flash. You and the user share the same workspace and collaborate to achieve the user's goals.",
+  },
+];
+
+const miniMaxPaygModels = (): CodexCatalogModel[] =>
+  modelCatalog(miniMaxPaygModelEntries);
+
+const miniMaxPlanModels = (): CodexCatalogModel[] =>
   modelCatalog([
+    ...miniMaxPaygModelEntries,
     {
-      model: "MiniMax-M3.1-Flash",
-      displayName: "MiniMax-M3.1-Flash",
+      model: "DeepSeek-Flash",
+      displayName: "DeepSeek-Flash",
       contextWindow: 1000000,
-      reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
+      reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+      defaultReasoningLevel: "max",
       supportsParallelToolCalls: true,
       inputModalities: ["text", "image"],
       baseInstructions:
-        "You are Codex, a coding agent based on MiniMax-M3.1-Flash. You and the user share the same workspace and collaborate to achieve the user's goals.",
-    },
-    {
-      model: "MiniMax-M3",
-      displayName: "MiniMax-M3",
-      contextWindow: 1000000,
-      reasoningLevels: ["none", "high"],
-      supportsParallelToolCalls: true,
-      inputModalities: ["text", "image"],
-      baseInstructions:
-        "You are Codex, a coding agent based on MiniMax-M3. You and the user share the same workspace and collaborate to achieve the user's goals.",
+        "You are Codex, a coding agent based on DeepSeek-Flash. You and the user share the same workspace and collaborate to achieve the user's goals.",
     },
   ]);
 
@@ -294,7 +314,7 @@ export const codexProviderPresets: CodexProviderPreset[] = [
     config: generateThirdPartyConfig(
       "kimi",
       "https://api.moonshot.cn/v1",
-      "kimi-k3",
+      "kimi-k3.1-pro",
     ),
     endpointCandidates: ["https://api.moonshot.cn/v1"],
     // 原生 Responses 直连（不需要本地路由接管）：官方 Codex 接入文档
@@ -306,39 +326,41 @@ export const codexProviderPresets: CodexProviderPreset[] = [
     // auto、支持 prompt_cache_key，usage 带 cached_tokens）。2026-09-09 真
     // Key 探针：Codex 0.153.4 的全量请求形态（include
     // reasoning.encrypted_content + reasoning.summary + text.verbosity）与
-    // 流式事件序列均 200；kimi-k2.7-code 亦 200——文档只列 kimi-k3，属未文
-    // 档化能力，厂商若收回从 catalog 删行即可。存量 openai_chat 卡片的
+    // 流式事件序列均 200（当时测的是 kimi-k3）。存量 openai_chat 卡片的
     // thinking/reasoning_effort 注入来自卡片自身 meta.codexChatReasoning
     //（预设已不再携带），那条路径的 Kimi 400 仍首查该注入
     apiFormat: "openai_responses",
     modelCatalog: modelCatalog([
-      // 首行 = 默认模型（catalog[0] 须与 config.toml 的 model 一致）：
-      // kimi-k3 是官方 Codex 文档与 Responses OpenAPI 唯一列出的模型
-      //（Jason 2026-09-10 拍板，推翻 07-17「k3 排在 k2.7-code 之后」的旧序）。
-      // 档位照抄官方参数文档（2026-08-15 盘点，2026-09-09 复核）：k3 不可关
-      // 思考、reasoning.effort 三档官方默认 max；k2.7-code 始终思考、官方标注
-      // 不支持 reasoning_effort → 单档 high（防模板假差异档，LongCat 先例）。
-      // 两模型都关不掉思考，none 一律不列。k3 不声明 default：native 模板
-      // 默认 high ∈ 子集 → 后端保留 high，与本预设 config.toml 顶层
-      // model_reasoning_effort = "high"（实际下发值）一致；catalog 默认只
-      // 标记 Codex /model 选择器，声明 max 会展示一个实际不下发的默认值。
-      // supportsParallelToolCalls 两行填 true：Kimi Code 官方 catalog 对同一
-      // K3 明写 true，且探针里两端点都把 parallel_tool_calls 回显为 true；
-      // 不填会让 Codex ≤0.148 用户从 ProxyChat 模板的 true 退化成 native
+      // 首行 = 默认模型（catalog[0] 须与 config.toml 的 model 一致）。
+      // 2026-12-17 核对官方文档：Codex 接入教程改用 kimi-k3.1-pro，Responses
+      // 接口支持的就是下面三个；K2 系列 2026-12 月底下线，已删。
+      // 三个模型都关不掉思考，档位 low/high/max，none 不列。不声明 default：
+      // native 模板默认 high ∈ 子集 → 后端保留 high，与本预设 config.toml 顶层
+      // model_reasoning_effort = "high"（实际下发值）一致；声明官方默认的 max
+      // 会在 /model 选择器里展示一个实际不下发的默认值。
+      // supportsParallelToolCalls 填 true：Kimi Code 官方 catalog 同系模型明写
+      // true；不填会让 Codex ≤0.148 用户从 ProxyChat 模板的 true 退化成 native
       // 模板的 false（0.153.4 起该字段已不存在，填了无害）
+      {
+        model: "kimi-k3.1-pro",
+        displayName: "Kimi K3.1 Pro",
+        contextWindow: 1048576,
+        supportsParallelToolCalls: true,
+        reasoningLevels: ["low", "high", "max"],
+      },
+      {
+        model: "kimi-k3.1-pro-highspeed",
+        displayName: "Kimi K3.1 Pro HighSpeed",
+        contextWindow: 1048576,
+        supportsParallelToolCalls: true,
+        reasoningLevels: ["low", "high", "max"],
+      },
       {
         model: "kimi-k3",
         displayName: "Kimi K3",
         contextWindow: 1048576,
         supportsParallelToolCalls: true,
         reasoningLevels: ["low", "high", "max"],
-      },
-      {
-        model: "kimi-k2.7-code",
-        displayName: "Kimi K2.7 Code",
-        contextWindow: 262144,
-        supportsParallelToolCalls: true,
-        reasoningLevels: ["high"],
       },
     ]),
     category: "cn_official",
@@ -360,24 +382,31 @@ export const codexProviderPresets: CodexProviderPreset[] = [
     config: generateThirdPartyConfig(
       "kimi",
       "https://api.moonshot.ai/v1",
-      "kimi-k3",
+      "kimi-k3.1-pro",
     ),
     endpointCandidates: ["https://api.moonshot.ai/v1"],
     apiFormat: "openai_responses",
     modelCatalog: modelCatalog([
+      {
+        model: "kimi-k3.1-pro",
+        displayName: "Kimi K3.1 Pro",
+        contextWindow: 1048576,
+        supportsParallelToolCalls: true,
+        reasoningLevels: ["low", "high", "max"],
+      },
+      {
+        model: "kimi-k3.1-pro-highspeed",
+        displayName: "Kimi K3.1 Pro HighSpeed",
+        contextWindow: 1048576,
+        supportsParallelToolCalls: true,
+        reasoningLevels: ["low", "high", "max"],
+      },
       {
         model: "kimi-k3",
         displayName: "Kimi K3",
         contextWindow: 1048576,
         supportsParallelToolCalls: true,
         reasoningLevels: ["low", "high", "max"],
-      },
-      {
-        model: "kimi-k2.7-code",
-        displayName: "Kimi K2.7 Code",
-        contextWindow: 262144,
-        supportsParallelToolCalls: true,
-        reasoningLevels: ["high"],
       },
     ]),
     category: "cn_official",
@@ -414,7 +443,9 @@ export const codexProviderPresets: CodexProviderPreset[] = [
     modelCatalog: modelCatalog([
       // 官方 Codex 指南（2026-09-15）：kimi-for-coding 已升级 K2.8 Preview，
       // 最高 1M 上下文、low/high/max。高速版仍为 256K，独立保留其档位。
-      // k3 的 1M 权限取决于会员档位，k3-256k 固定 256K。
+      // k3 / k3-256k 于 2026-12-18 20:00（UTC+8）从套餐下线，换成 k3.1-pro 两款，
+      // 参数照官方 Codex 教程的 models.json。Plus / Moderato 的 k3.1-pro 只有
+      // 256K（超出报 403），官方示例仍统一写 1M。
       {
         model: "kimi-for-coding",
         displayName: "Kimi For Coding (K2.8 Preview)",
@@ -432,18 +463,20 @@ export const codexProviderPresets: CodexProviderPreset[] = [
         reasoningLevels: ["high"],
       },
       {
-        model: "k3",
-        displayName: "Kimi K3",
+        model: "k3.1-pro",
+        displayName: "Kimi K3.1 Pro",
         contextWindow: 1048576,
         supportsParallelToolCalls: true,
+        inputModalities: ["text", "image"],
         reasoningLevels: ["low", "high", "max"],
         defaultReasoningLevel: "high",
       },
       {
-        model: "k3-256k",
-        displayName: "Kimi K3 256K",
-        contextWindow: 262144,
+        model: "k3.1-pro-highspeed",
+        displayName: "Kimi K3.1 Pro HighSpeed",
+        contextWindow: 1048576,
         supportsParallelToolCalls: true,
+        inputModalities: ["text", "image"],
         reasoningLevels: ["low", "high", "max"],
         defaultReasoningLevel: "high",
       },
@@ -486,18 +519,20 @@ export const codexProviderPresets: CodexProviderPreset[] = [
         reasoningLevels: ["high"],
       },
       {
-        model: "k3",
-        displayName: "Kimi K3",
+        model: "k3.1-pro",
+        displayName: "Kimi K3.1 Pro",
         contextWindow: 1048576,
         supportsParallelToolCalls: true,
+        inputModalities: ["text", "image"],
         reasoningLevels: ["low", "high", "max"],
         defaultReasoningLevel: "high",
       },
       {
-        model: "k3-256k",
-        displayName: "Kimi K3 256K",
-        contextWindow: 262144,
+        model: "k3.1-pro-highspeed",
+        displayName: "Kimi K3.1 Pro HighSpeed",
+        contextWindow: 1048576,
         supportsParallelToolCalls: true,
+        inputModalities: ["text", "image"],
         reasoningLevels: ["low", "high", "max"],
         defaultReasoningLevel: "high",
       },
@@ -508,16 +543,17 @@ export const codexProviderPresets: CodexProviderPreset[] = [
   },
   {
     name: "PackyCode",
-    websiteUrl: "https://www.packyapi.ai",
-    apiKeyUrl: "https://www.packyapi.ai/register?aff=cc-switch",
+    websiteUrl: "https://www.packyapi.net",
+    apiKeyUrl: "https://www.packyapi.net/register?aff=cc-switch",
     category: "third_party",
     auth: generateThirdPartyAuth(""),
     config: generateThirdPartyConfig(
       "packycode",
-      "https://www.packyapi.ai/v1",
-      "gpt-6.1-sol",
+      "https://www.packyapi.net/v1",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
+      "https://www.packyapi.net/v1",
       "https://www.packyapi.ai/v1",
       "https://cf.api.fan/v1",
       "https://slb-v1.api.fan/v1",
@@ -529,21 +565,21 @@ export const codexProviderPresets: CodexProviderPreset[] = [
   },
   {
     name: "APINebula",
-    websiteUrl: "https://apinebula.ai",
-    apiKeyUrl: "https://apinebula.ai/VjM74M",
+    websiteUrl: "https://apinebula.cc",
+    apiKeyUrl: "https://apinebula.cc/VjM74M",
     category: "third_party",
     auth: generateThirdPartyAuth(""),
     config: `model_provider = "custom"
-model = "gpt-6.1-sol"
-review_model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
+review_model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 
 [model_providers.custom]
 name = "APINebula"
-base_url = "https://apinebula.ai/v1"
+base_url = "https://apinebula.cc/v1"
 wire_api = "responses"
 requires_openai_auth = true`,
-    endpointCandidates: ["https://apinebula.ai/v1"],
+    endpointCandidates: ["https://apinebula.cc/v1", "https://apinebula.ai/v1"],
     apiFormat: "openai_responses",
     isPartner: true,
     partnerPromotionKey: "apinebula",
@@ -551,16 +587,18 @@ requires_openai_auth = true`,
   },
   {
     name: "AICodeMirror",
-    websiteUrl: "https://www.aicodemirror.ai",
-    apiKeyUrl: "https://www.aicodemirror.ai/register?invitecode=9915W3",
+    websiteUrl: "https://www.aicodemirror.net",
+    apiKeyUrl: "https://www.aicodemirror.net/register?invitecode=9915W3",
     auth: generateThirdPartyAuth(""),
     config: generateThirdPartyConfig(
       "aicodemirror",
-      "https://api.aicodemirror.ai/api/codex/backend-api/codex",
-      "gpt-6.1-sol",
+      "https://api.aicodemirror.net/v1",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
-      "https://api.aicodemirror.ai/api/codex/backend-api/codex",
+      "https://api.aicodemirror.net/v1",
+      "https://api.claudecode.net.cn/v1",
+      "https://api.aicodemirror.ai/v1",
     ],
     isPartner: true,
     partnerPromotionKey: "aicodemirror",
@@ -576,7 +614,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "patewayai",
       "https://api.pateway.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.pateway.ai/v1"],
     isPartner: true,
@@ -592,11 +630,11 @@ requires_openai_auth = true`,
     auth: generateThirdPartyAuth(""),
     // 官方 Codex 文档（docs.modelflare.dev/guides/clients/codex，2026-10-15
     // 核对）：base 为 /v1、wire_api = "responses"、默认 gpt-5.6-sol；
-    // 目录（modelflare.dev/api/pricing，2026-10-24）已有 gpt-6.1-sol，默认随之上调
+    // 目录（modelflare.dev/api/pricing，2026-12-07）已有 gpt-6.2-sol，默认随之上调
     config: generateThirdPartyConfig(
       "modelflare",
       "https://modelflare.dev/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://modelflare.dev/v1",
@@ -617,7 +655,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "hao_ai",
       "https://api.hao.ai/v1",
-      "openai/gpt-5.6-sol",
+      "openai/gpt-6.2-sol",
     ),
     isPartner: true,
     partnerPromotionKey: "haoai",
@@ -632,7 +670,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "stringai",
       "https://www.string.ink/v1",
-      "gpt-6-astra",
+      "gpt-6.2-sol",
     ),
     isPartner: true,
     partnerPromotionKey: "stringai",
@@ -648,7 +686,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "fenno",
       "https://api.fenno.ai",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.fenno.ai"],
     isPartner: true,
@@ -657,19 +695,41 @@ requires_openai_auth = true`,
   },
   {
     name: "RunAPI",
-    websiteUrl: "https://runapi.host",
-    apiKeyUrl: "https://runapi.host/register?aff=iOKB",
+    websiteUrl: "https://runapi.site",
+    apiKeyUrl: "https://runapi.site/register?aff=iOKB",
     category: "aggregator",
     auth: generateThirdPartyAuth(""),
     config: generateThirdPartyConfig(
       "runapi",
-      "https://runapi.host/v1",
-      "gpt-6.1-sol",
+      "https://runapi.site/v1",
+      "gpt-6.2-sol",
     ),
-    endpointCandidates: ["https://runapi.host/v1", "https://runapi.co/v1"],
+    endpointCandidates: [
+      "https://runapi.site/v1",
+      "https://runapi.host/v1",
+      "https://runapi.co/v1",
+    ],
     isPartner: true,
     partnerPromotionKey: "runapi",
     icon: "runapi",
+  },
+  {
+    name: "ModelGo",
+    websiteUrl: "https://modelgo.ai",
+    apiKeyUrl:
+      "https://modelgo.ai/?utm_source=cc-switch&utm_medium=sponsorship&utm_content=app&campaign_id=cc-switch&ad_group_id=app",
+    category: "aggregator",
+    auth: generateThirdPartyAuth(""),
+    // 文档 modelgo.ai/docs/agents/codex：base_url 带 /v1、wire_api=responses；
+    // gpt-6.2-sol 的模型页声明支持 Responses（2026-12-16），未用真 Key 验证
+    config: generateThirdPartyConfig(
+      "modelgo",
+      "https://api.modelgo.ai/v1",
+      "gpt-6.2-sol",
+    ),
+    isPartner: true,
+    partnerPromotionKey: "modelgo",
+    icon: "modelgo",
   },
   {
     name: "OpenModel",
@@ -680,7 +740,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "openmodel",
       "https://api.openmodel.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     isPartner: true,
     partnerPromotionKey: "openmodel",
@@ -695,7 +755,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "grooroute_pro",
       "https://grooroute.pro/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://grooroute.pro/v1",
@@ -715,7 +775,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "buytoken",
       "https://api.buytoken.work/v1",
-      "gpt-5.6-sol",
+      "gpt-6.2-sol",
     ),
     isPartner: true,
     partnerPromotionKey: "buytoken",
@@ -875,13 +935,12 @@ requires_openai_auth = true`,
     name: "SudoCode.chat",
     family: "sudocode",
     websiteUrl: "https://sudocode.chat",
-    apiKeyUrl:
-      "https://sudocode.chat/sign-up?aff=CC-SWITCH&utm_source=cc-switch&utm_medium=sponsor&utm_campaign=ccswitch",
+    apiKeyUrl: "https://links.sudocode.chat/cc-switch-app",
     category: "third_party",
     auth: generateThirdPartyAuth(""),
     config: `model_provider = "custom"
-model = "gpt-6.1-sol"
-review_model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
+review_model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 
 [model_providers.custom]
@@ -906,8 +965,8 @@ requires_openai_auth = true`,
     category: "third_party",
     auth: generateThirdPartyAuth(""),
     config: `model_provider = "custom"
-model = "gpt-6.1-sol"
-review_model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
+review_model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 model_verbosity = "high"
 
@@ -930,7 +989,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "aigocode",
       "https://api.aigocode.dev",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://api.aigocode.dev",
@@ -951,7 +1010,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "qiniu",
       "https://api.qnaigc.com/bypass/openai/v1",
-      "gpt-6-astra",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://api.qnaigc.com/bypass/openai/v1",
@@ -969,7 +1028,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "aicoding",
       "https://api.aicoding.inc",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.aicoding.inc"],
     isPartner: true,
@@ -986,7 +1045,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "subrouter",
       "https://subrouter.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://subrouter.ai/v1"],
     isPartner: true,
@@ -999,12 +1058,12 @@ requires_openai_auth = true`,
     apiKeyUrl: "https://open.ospreyai.cn",
     category: "aggregator",
     auth: generateThirdPartyAuth(""),
-    // 目录（open.ospreyai.cn/api/pricing，2026-10-30）有 gpt-6.1-sol，令牌选 GPT 分组；
+    // 目录（open.ospreyai.cn/api/pricing，2026-12-07）有 gpt-6.2-sol，令牌选 GPT 分组；
     // /v1/responses 假 Key 探测 401，未用真 Key 验证
     config: generateThirdPartyConfig(
       "ospreyai",
       "https://open.ospreyai.cn/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     isPartner: true,
     partnerPromotionKey: "ospreyai",
@@ -1019,7 +1078,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "shengsuanyun",
       "https://router.shengsuanyun.com/api/v1",
-      "openai/gpt-6.1-sol",
+      "openai/gpt-6.2-sol",
     ),
     category: "aggregator",
     isPartner: true,
@@ -1028,16 +1087,16 @@ requires_openai_auth = true`,
   },
   {
     name: "88API",
-    websiteUrl: "https://88api.ai",
-    apiKeyUrl: "https://88api.ai/sign-up?aff=HSGY",
+    websiteUrl: "https://88api.net",
+    apiKeyUrl: "https://88api.net/sign-up?aff=HSGY",
     category: "aggregator",
     auth: generateThirdPartyAuth(""),
     config: generateThirdPartyConfig(
       "88api",
-      "https://api.88api.ai/v1",
-      "gpt-6.1-sol",
+      "https://api.88api.net/v1",
+      "gpt-6.2-sol",
     ),
-    endpointCandidates: ["https://api.88api.ai/v1", "https://88api.ai/v1"],
+    endpointCandidates: ["https://api.88api.net/v1", "https://88api.net/v1"],
     isPartner: true,
     partnerPromotionKey: "88api",
     icon: "88api",
@@ -1049,8 +1108,8 @@ requires_openai_auth = true`,
     category: "third_party",
     auth: generateThirdPartyAuth(""),
     config: `model_provider = "custom"
-model = "gpt-6.1-sol"
-review_model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
+review_model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 
 [model_providers.custom]
@@ -1070,16 +1129,18 @@ requires_openai_auth = true`,
   },
   {
     name: "9527CODE",
-    websiteUrl: "https://9527.codes/register?channel=ccs",
-    apiKeyUrl: "https://9527.codes/register?channel=ccs",
+    websiteUrl: "https://9527code.fun/register?channel=ccs",
+    apiKeyUrl: "https://9527code.fun/register?channel=ccs",
     category: "aggregator",
     auth: generateThirdPartyAuth(""),
     config: generateThirdPartyConfig(
       "9527code",
-      "https://9527.codes/v1",
-      "gpt-6.1-sol",
+      "https://9527code.fun/v1",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
+      "https://9527code.fun/v1",
+      "https://9527code.fit/v1",
       "https://9527.codes/v1",
       "https://api.9527.codes/v1",
       "https://cdn.9527.codes/v1",
@@ -1097,7 +1158,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "code0",
       "https://code0.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://code0.ai/v1"],
     icon: "code0",
@@ -1112,7 +1173,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "teamorouter",
       "https://api.teamorouter.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.teamorouter.com/v1"],
     isPartner: true,
@@ -1161,7 +1222,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "claudecn",
       "https://claudecn.top/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     isPartner: true,
     partnerPromotionKey: "claudecn",
@@ -1399,7 +1460,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "a6api",
       "https://api.a6api.vip/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.a6api.vip/v1"],
     isPartner: true,
@@ -1418,7 +1479,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "compshare",
       "https://api.modelverse.cn/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.modelverse.cn/v1"],
     category: "aggregator",
@@ -1439,7 +1500,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "compshare_coding",
       "https://cp.compshare.cn/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://cp.compshare.cn/v1"],
     category: "aggregator",
@@ -1457,7 +1518,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "ccsub",
       "https://www.ccsub.net/v1",
-      "gpt-6-astra",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://www.ccsub.net/v1"],
     isPartner: true,
@@ -1471,7 +1532,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "sssaicode",
       "https://node-hk.sssaicodeapi.com/api/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://node-hk.sssaicodeapi.com/api/v1",
@@ -1493,7 +1554,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "soleapi",
       "https://soleapi.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://soleapi.com/v1"],
     isPartner: true,
@@ -1508,7 +1569,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "micu",
       "https://www.micuapi.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://www.micuapi.ai/v1"],
     category: "third_party",
@@ -1525,11 +1586,9 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "rightcode",
       "https://www.rightapi.ai/codex/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     category: "third_party",
-    isPartner: true,
-    partnerPromotionKey: "rightcode",
     icon: "rc",
     iconColor: "#E96B2C",
   },
@@ -1541,7 +1600,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "cubence",
       "https://api.cubence.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://api.cubence.com/v1",
@@ -1563,7 +1622,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "crazyrouter",
       "https://cn.crazyrouter.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://cn.crazyrouter.com/v1"],
     isPartner: true,
@@ -1579,11 +1638,9 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "dmxapi",
       "https://www.dmxapi.cn/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://www.dmxapi.cn/v1"],
-    isPartner: true, // 合作伙伴
-    partnerPromotionKey: "dmxapi", // 促销信息 i18n key
     icon: "dmxapi",
   },
   {
@@ -1595,7 +1652,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "xycai",
       "https://apicdn.xycai.us/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://apicdn.xycai.us/v1",
@@ -1616,7 +1673,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "alltokens",
       "https://alltokens.cc/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     isPartner: true,
     partnerPromotionKey: "alltokens",
@@ -1634,7 +1691,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "alltokens_si",
       "https://alltokens.si/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     isPartner: true,
     partnerPromotionKey: "alltokens_si",
@@ -1664,12 +1721,12 @@ requires_openai_auth = true`,
     apiKeyUrl: "https://www.fastaitoken.com/register?promo=CC-SWITCH&utm=ccs",
     category: "aggregator",
     // Sub2API 网关：Key 绑定分组，GPT 要用 OpenAI 分组的 Key（docs.fastaitoken.com/docs/api-manual）；
-    // 模型列表要登录才能看，模型 ID 取自官方文档示例 gpt-6.1-sol，未用真 Key 验证
+    // gpt-6.2-sol 见模型广场接口 /api/v1/model-plaza（2026-12-07），未用真 Key 验证
     auth: generateThirdPartyAuth(""),
     config: generateThirdPartyConfig(
       "fastaitoken",
       "https://www.fastaitoken.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     apiFormat: "openai_responses",
     isPartner: true,
@@ -1687,7 +1744,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "tuzi",
       "https://api.tu-zi.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://api.tu-zi.com/v1",
@@ -1706,7 +1763,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "amux",
       "https://api.amux.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.amux.ai/v1"],
     icon: "amux",
@@ -1760,7 +1817,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "soshow",
       "https://maas.so-show.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     icon: "soshow",
   },
@@ -1778,7 +1835,6 @@ model_reasoning_effort = "high"
 [model_providers.custom]
 name = "Azure OpenAI"
 base_url = "https://YOUR_RESOURCE_NAME.openai.azure.com/openai"
-env_key = "OPENAI_API_KEY"
 query_params = { "api-version" = "2025-04-01-preview" }
 wire_api = "responses"
 requires_openai_auth = true`,
@@ -3217,6 +3273,7 @@ requires_openai_auth = true`,
   {
     name: "MiniMax",
     family: "minimax",
+    planKey: "tokenPlan",
     regionKey: "cn",
     websiteUrl: "https://platform.minimax.cn",
     apiKeyUrl: "https://platform.minimax.cn/subscribe/token-plan",
@@ -3224,17 +3281,13 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "minimax",
       "https://api.minimax.cn/v1",
-      "MiniMax-M3.1-Flash",
+      "MiniMax-M4",
+      { reasoningEffort: "max" },
     ),
     endpointCandidates: ["https://api.minimax.cn/v1"],
-    // MiniMax 官方 API 参考已列 /v1/responses 为正式端点（CN/intl 双区，POST /v1/responses），原生 Responses，无需路由接管转换
     apiFormat: "openai_responses",
-    // 官方 Codex catalog（platform.minimax.cn/docs/token-plan/codex）：
-    // shell_command 编辑、并行工具、文本+图像，不声明 freeform apply_patch。
-    // 档位照抄官方 catalog：none/high（M3 的 effort 是思考开关，minimal/low/medium
-    // 端点接受但与 high 行为完全等价，不给假差异档）。与模板默认一致故 Codex 侧
-    // 零行为变化，显式声明只为表单可见（"未设置"误导性更大，Jason 2026-08-15 拍板）
-    modelCatalog: miniMaxModels(),
+    // Token Plan: M4 (default) + M3.1-Flash + DeepSeek-Flash (accepts none).
+    modelCatalog: miniMaxPlanModels(),
     category: "cn_official",
     theme: {
       backgroundColor: "#f64551",
@@ -3246,6 +3299,7 @@ requires_openai_auth = true`,
   {
     name: "MiniMax en",
     family: "minimax",
+    planKey: "tokenPlan",
     regionKey: "intl",
     websiteUrl: "https://platform.minimax.io",
     apiKeyUrl: "https://platform.minimax.io/subscribe/coding-plan",
@@ -3253,17 +3307,65 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "minimax_en",
       "https://api.minimax.io/v1",
-      "MiniMax-M3.1-Flash",
+      "MiniMax-M4",
+      { reasoningEffort: "max" },
     ),
     endpointCandidates: ["https://api.minimax.io/v1"],
-    // MiniMax 官方 API 参考已列 /v1/responses 为正式端点（CN/intl 双区，POST /v1/responses），原生 Responses，无需路由接管转换
     apiFormat: "openai_responses",
-    // 官方 Codex catalog（platform.minimax.io/docs/token-plan/codex）：
-    // shell_command 编辑、并行工具、文本+图像，不声明 freeform apply_patch。
-    // 档位照抄官方 catalog：none/high（M3 的 effort 是思考开关，minimal/low/medium
-    // 端点接受但与 high 行为完全等价，不给假差异档）。与模板默认一致故 Codex 侧
-    // 零行为变化，显式声明只为表单可见（"未设置"误导性更大，Jason 2026-08-15 拍板）
-    modelCatalog: miniMaxModels(),
+    modelCatalog: miniMaxPlanModels(),
+    category: "cn_official",
+    theme: {
+      backgroundColor: "#f64551",
+      textColor: "#FFFFFF",
+    },
+    icon: "minimax",
+    iconColor: "#FF6B6B",
+  },
+  {
+    name: "MiniMax Pay-as-you-go",
+    family: "minimax",
+    planKey: "payg",
+    regionKey: "cn",
+    websiteUrl: "https://platform.minimax.cn",
+    apiKeyUrl:
+      "https://platform.minimax.cn/user-center/basic-information/interface-key",
+    auth: generateThirdPartyAuth(""),
+    config: generateThirdPartyConfig(
+      "minimax_payg",
+      "https://api.minimax.cn/v1",
+      "MiniMax-M4",
+      { reasoningEffort: "max" },
+    ),
+    endpointCandidates: ["https://api.minimax.cn/v1"],
+    apiFormat: "openai_responses",
+    // Pay-as-you-go: M4 + M3.1-Flash only (DeepSeek-Flash is plan-only).
+    modelCatalog: miniMaxPaygModels(),
+    category: "cn_official",
+    theme: {
+      backgroundColor: "#f64551",
+      textColor: "#FFFFFF",
+    },
+    icon: "minimax",
+    iconColor: "#FF6B6B",
+  },
+  {
+    name: "MiniMax Pay-as-you-go en",
+    family: "minimax",
+    planKey: "payg",
+    regionKey: "intl",
+    websiteUrl: "https://platform.minimax.io",
+    apiKeyUrl:
+      "https://platform.minimax.io/user-center/basic-information/interface-key",
+    auth: generateThirdPartyAuth(""),
+    config: generateThirdPartyConfig(
+      "minimax_en_payg",
+      "https://api.minimax.io/v1",
+      "MiniMax-M4",
+      { reasoningEffort: "max" },
+    ),
+    endpointCandidates: ["https://api.minimax.io/v1"],
+    apiFormat: "openai_responses",
+    modelCatalog: miniMaxPaygModels(),
     category: "cn_official",
     theme: {
       backgroundColor: "#f64551",
@@ -3339,13 +3441,15 @@ requires_openai_auth = true`,
     apiFormat: "openai_responses",
     // 官方目录 2026-09-23 起改为四档（none/low/medium/high）、默认 low。
     // https://mimo.mi.com/docs/tokenplan/integration/codex-configuration
+    // v2.6 三款收音频：Responses 的 input_audio + audio_url（data URL）正是 Codex 发的写法。
+    // https://mimo.mi.com/docs/en-US/api/chat/responses-post.md
     // 仅同步模型元数据，沿用现有工具传输配置。
     modelCatalog: modelCatalog([
       {
         model: "mimo-v2.6-pro",
         displayName: "MiMo V2.6 Pro",
         contextWindow: 1048576,
-        inputModalities: ["text", "image"],
+        inputModalities: ["text", "image", "audio"],
         supportsParallelToolCalls: false,
         baseInstructions: MIMO_CODEX_BASE_INSTRUCTIONS,
         reasoningLevels: ["none", "low", "medium", "high"],
@@ -3355,7 +3459,7 @@ requires_openai_auth = true`,
         model: "mimo-v2.6-flash",
         displayName: "MiMo V2.6 Flash",
         contextWindow: 1048576,
-        inputModalities: ["text", "image"],
+        inputModalities: ["text", "image", "audio"],
         supportsParallelToolCalls: false,
         baseInstructions: MIMO_CODEX_BASE_INSTRUCTIONS,
         reasoningLevels: ["none", "low", "medium", "high"],
@@ -3365,7 +3469,7 @@ requires_openai_auth = true`,
         model: "mimo-v2.6-pro-ultraspeed",
         displayName: "MiMo V2.6 Pro UltraSpeed",
         contextWindow: 1048576,
-        inputModalities: ["text", "image"],
+        inputModalities: ["text", "image", "audio"],
         supportsParallelToolCalls: false,
         baseInstructions: MIMO_CODEX_BASE_INSTRUCTIONS,
         reasoningLevels: ["none", "low", "medium", "high"],
@@ -3393,13 +3497,15 @@ requires_openai_auth = true`,
     apiFormat: "openai_responses",
     // 官方目录 2026-09-23 起改为四档（none/low/medium/high）、默认 low。
     // https://mimo.mi.com/docs/tokenplan/integration/codex-configuration
+    // v2.6 三款收音频：Responses 的 input_audio + audio_url（data URL）正是 Codex 发的写法。
+    // https://mimo.mi.com/docs/en-US/api/chat/responses-post.md
     // 仅同步模型元数据，沿用现有工具传输配置。
     modelCatalog: modelCatalog([
       {
         model: "mimo-v2.6-pro",
         displayName: "MiMo V2.6 Pro",
         contextWindow: 1048576,
-        inputModalities: ["text", "image"],
+        inputModalities: ["text", "image", "audio"],
         supportsParallelToolCalls: false,
         baseInstructions: MIMO_CODEX_BASE_INSTRUCTIONS,
         reasoningLevels: ["none", "low", "medium", "high"],
@@ -3409,7 +3515,7 @@ requires_openai_auth = true`,
         model: "mimo-v2.6-flash",
         displayName: "MiMo V2.6 Flash",
         contextWindow: 1048576,
-        inputModalities: ["text", "image"],
+        inputModalities: ["text", "image", "audio"],
         supportsParallelToolCalls: false,
         baseInstructions: MIMO_CODEX_BASE_INSTRUCTIONS,
         reasoningLevels: ["none", "low", "medium", "high"],
@@ -4001,13 +4107,13 @@ requires_openai_auth = true`,
       "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys",
     auth: generateThirdPartyAuth(""),
     // 官方 Codex 接入文档（vercel.com/docs/ai-gateway/coding-agents/openai-codex，
-    // 2026-10-14 核对）：base 为 /codex/v1、wire_api 只能是 responses，默认模型
-    // openai/gpt-6-astra。/codex/v1/models 按 Codex ModelsResponse 返回，其余
+    // 2026-10-14 核对）：base 为 /codex/v1、wire_api 只能是 responses，文档默认
+    // openai/gpt-6-astra，这里和其他中转站统一用 gpt-6.2-sol。/codex/v1/models 按 Codex ModelsResponse 返回，其余
     // 路径落回标准 /v1
     config: generateThirdPartyConfig(
       "vercel",
       "https://ai-gateway.vercel.sh/codex/v1",
-      "openai/gpt-6-astra",
+      "openai/gpt-6.2-sol",
     ),
     endpointCandidates: ["https://ai-gateway.vercel.sh/codex/v1"],
     // 平台目录对全部模型声明 apply_patch_tool_type = freeform（含 Claude），
@@ -4015,23 +4121,24 @@ requires_openai_auth = true`,
     apiFormat: "openai_responses",
     // 窗口、模态、并行工具与档位取 GET https://ai-gateway.vercel.sh/codex/v1/models
     // 同日公开快照：GPT-6 系 272000（/v1/models 写 1050000，但 Codex 面给
-    // 272000，且 272K 以上计费翻倍），Claude 5.5 系 1000000。档位按 Codex 面的
-    // supported_reasoning_levels，GPT-6 Astra / 6.1 Sol 另声明的 ultra（自动
+    // 272000，且 272K 以上计费翻倍；6.2 Sol 的 Codex 面 2026-12-07 给 500000，
+    // 同样因计费取 272000），Claude 5.5 系 1000000。档位按 Codex 面的
+    // supported_reasoning_levels，GPT-6 Astra / 6.2 Sol 另声明的 ultra（自动
     // 分派任务）不放。每档都含 high，与 config 的 model_reasoning_effort =
     // "high" 一致，无需 defaultReasoningLevel。首行 = 默认模型，须与 config 的
     // model 一致
     modelCatalog: modelCatalog([
       {
-        model: "openai/gpt-6-astra",
-        displayName: "GPT-6 Astra",
+        model: "openai/gpt-6.2-sol",
+        displayName: "GPT-6.2 Sol",
         contextWindow: 272000,
         inputModalities: ["text", "image"],
         supportsParallelToolCalls: true,
         reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
       },
       {
-        model: "openai/gpt-6.1-sol",
-        displayName: "GPT-6.1 Sol",
+        model: "openai/gpt-6-astra",
+        displayName: "GPT-6 Astra",
         contextWindow: 272000,
         inputModalities: ["text", "image"],
         supportsParallelToolCalls: true,
@@ -4668,9 +4775,12 @@ requires_openai_auth = true`,
         reasoningLevels: ["low", "high", "max"],
       },
       {
+        // 2026-12-13 真 Key 实测：Chat 的 input_audio（纯 base64 + format）
+        // 经网关原样转给 MiMo，模型能听出 WAV 内容。
         model: "mimo-v2.6-pro",
         displayName: "MiMo V2.6 Pro",
         contextWindow: 1048576,
+        inputModalities: ["text", "image", "audio"],
       },
     ]),
     category: "third_party",
@@ -4681,7 +4791,8 @@ requires_openai_auth = true`,
     // Zen 按量网关：GPT 模型原生走 /v1/responses，直连不需要路由；
     // 免费模型只能在 OpenCode 里用（外部调用 403 FreeTierError），默认不用。
     // 默认不用全仓通用的 gpt-5.6-sol：Zen 上游对它返回 403「Model access is
-    // disabled」（2026-10-06 真 Key 实测），gpt-6-sol 经 Codex 跑通工具调用。
+    // disabled」（2026-10-06 真 Key 实测，同日 gpt-6-sol 经 Codex 跑通工具调用）。
+    // gpt-6.2-sol 在 /v1/models 里（2026-12-07），未用真 Key 验证。
     name: "OpenCode Zen",
     family: "opencode",
     planKey: "payg",
@@ -4691,7 +4802,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "opencode_zen",
       "https://opencode.ai/zen/v1",
-      "gpt-6-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://opencode.ai/zen/v1"],
     category: "aggregator",
@@ -4706,7 +4817,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "aihubmix",
       "https://aihubmix.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://aihubmix.com/v1",
@@ -4741,7 +4852,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "cherryin",
       "https://open.cherryin.net/v1",
-      "openai/gpt-6.1-sol",
+      "openai/gpt-6.2-sol",
     ),
     endpointCandidates: ["https://open.cherryin.net/v1"],
     category: "aggregator",
@@ -4756,7 +4867,7 @@ requires_openai_auth = true`,
     config: generateThirdPartyConfig(
       "relaxycode",
       "https://www.relaxycode.com/v1",
-      "gpt-6-astra",
+      "gpt-6.2-sol",
     ),
     icon: "relaxcode",
   },
@@ -4768,7 +4879,7 @@ requires_openai_auth = true`,
       OPENAI_API_KEY: "",
     },
     config: `model_provider = "custom"
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 
 [model_providers.custom]
@@ -4791,7 +4902,7 @@ model_auto_compact_token_limit = 9000000`,
       OPENAI_API_KEY: "",
     },
     config: `model_provider = "custom"
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 
 [model_providers.custom]
@@ -4811,7 +4922,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "openrouter",
       "https://openrouter.ai/api/v1",
-      "openai/gpt-6.1-sol",
+      "openai/gpt-6.2-sol",
     ),
     category: "aggregator",
     icon: "openrouter",
@@ -4825,7 +4936,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "therouter",
       "https://api.therouter.ai/v1",
-      "openai/gpt-6.1-sol",
+      "openai/gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.therouter.ai/v1"],
     category: "aggregator",
@@ -4864,7 +4975,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "aicodewith",
       "https://api.aicodewith.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: ["https://api.aicodewith.ai/v1"],
     category: "aggregator",
@@ -4915,6 +5026,33 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     ]),
     category: "third_party",
     icon: "commandcode",
+  },
+  {
+    name: "OpenKodo",
+    websiteUrl: "https://openkodo.ai",
+    apiKeyUrl: "https://openkodo.ai/dashboard/keys",
+    category: "third_party",
+    auth: generateThirdPartyAuth(""),
+    config: generateThirdPartyConfig(
+      "openkodo",
+      "https://api.openkodo.ai/v1",
+      "deepseek-v4.1-flash-1214",
+    ),
+    endpointCandidates: ["https://api.openkodo.ai/v1"],
+    // 官方指南 openkodo.ai/guides/codex：原生 Responses，请求原样转给上游。
+    // 目录只列带 responses 能力标记、且每档套餐都含的型号（GLM / 混元没有该标记，
+    // GPT 仅 Pro）；档位同 DeepSeek 官方 catalog。Lite 真 Key 实测通过（2026-12-16）
+    apiFormat: "openai_responses",
+    modelCatalog: modelCatalog([
+      {
+        model: "deepseek-v4.1-flash-1214",
+        displayName: "DeepSeek V4.1 Flash",
+        inputModalities: ["text", "image"],
+        contextWindow: 1000000,
+        reasoningLevels: ["low", "high", "max"],
+      },
+    ]),
+    icon: "openkodo",
   },
   {
     name: "模力方舟",
@@ -5004,7 +5142,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "soruxgpt",
       "https://ai.soruxgpt.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://ai.soruxgpt.com/v1",
@@ -5025,7 +5163,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "soruxgpt_coding",
       "https://app.soruxgpt.com/api/codex",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://app.soruxgpt.com/api/codex",
@@ -5043,7 +5181,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "ikuncode",
       "https://api.ikuncode.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://api.ikuncode.ai/v1",
@@ -5060,7 +5198,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "runtoken",
       "https://www.runtoken.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://www.runtoken.ai/v1",
@@ -5077,7 +5215,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "botcf",
       "https://botcf.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     icon: "botcf",
   },
@@ -5091,7 +5229,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "yylx",
       "https://app.yylx.io/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://app.yylx.io/v1",
@@ -5109,7 +5247,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "tokenflux",
       "https://tokenflux.com/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     endpointCandidates: [
       "https://tokenflux.com/v1",
@@ -5126,7 +5264,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "nekocode",
       "https://nekoapi.ai/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     icon: "nekocode",
   },
@@ -5139,7 +5277,7 @@ base_url = "https://cc-api.pipellm.ai/v1"`,
     config: generateThirdPartyConfig(
       "aicoming",
       "https://api.aicoming.top/v1",
-      "gpt-6.1-sol",
+      "gpt-6.2-sol",
     ),
     icon: "aicoming",
   },

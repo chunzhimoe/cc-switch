@@ -335,6 +335,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
         pi: false,
         omp: false,
         zcode: false,
+        qoder: false,
         droid: false,
         windsurf: false,
     };
@@ -361,6 +362,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
             "pi" => apps.pi = true,
             "omp" => apps.omp = true,
             "zcode" => apps.zcode = true,
+            "qoder" => apps.qoder = true,
             "droid" => apps.droid = true,
             "windsurf" => apps.windsurf = true,
             other => {

@@ -126,6 +126,13 @@
     "stack": false
   },
   {
+    "id": "qoder",
+    "additive": true,
+    "localProxy": false,
+    "routeMode": false,
+    "stack": false
+  },
+  {
     "id": "droid",
     "additive": true,
     "localProxy": false,

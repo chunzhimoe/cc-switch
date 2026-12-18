@@ -11,6 +11,7 @@
   "codexReservedModelProviderIds": [
     "amazon-bedrock",
     "amazon-bedrock-runtime",
+    "gcp",
     "openai",
     "ollama",
     "lmstudio"
@@ -68,6 +69,11 @@
     "https://token-plan-cn.xiaomimimo.com/anthropic": "mimo",
     "https://token-plan-cn.xiaomimimo.com/v1": "mimo",
     "https://api.xiaomimimo.com/anthropic": null,
+    "https://api.openkodo.ai": "openkodo",
+    "https://api.openkodo.ai/v1": "openkodo",
+    "https://api.openkodo.dev/v1": "openkodo",
+    "https://openkodo.ai": null,
+    "https://relay.example.com/api.openkodo.ai/v1": null,
     "https://api.openai.com/v1": null,
     "https://api.kimi.com:443/coding/v1": "kimi",
     "https://opencode.ai./zen/go": "opencode_go",
@@ -91,6 +97,14 @@
     "https://api.novita.ai/openai": "novita",
     "https://api.xiaomimimo.com/anthropic": "mimo",
     "https://api.xiaomimimo.com/v1": "mimo",
+    "https://api.88api.ai": "88api",
+    "https://api.88api.net/v1": "88api",
+    "https://88api.net./v1": "88api",
+    "HTTPS://API.88API.NET:443/v1": "88api",
+    "http://api.88api.net/v1": null,
+    "https://88api.net.example.com/v1": null,
+    "https://example.com/88api.net/v1": null,
+    "api.88api.net/v1": null,
     "https://token-plan-cn.xiaomimimo.com/v1": null,
     "HTTPS://API.DEEPSEEK.COM:443/v1": "deepseek",
     "https://api.deepseek.com./v1": "deepseek",
@@ -140,6 +154,7 @@
     "workbuddy": null,
     "codebuddy": null,
     "zcode": null,
+    "qoder": null,
     "droid": null,
     "windsurf": null
   },
@@ -172,7 +187,22 @@
         "codex": false,
         "gemini": false,
         "grokbuild": false,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     },
     {
@@ -191,7 +221,22 @@
         "codex": true,
         "gemini": false,
         "grokbuild": true,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     },
     {
@@ -210,7 +255,22 @@
         "codex": true,
         "gemini": false,
         "grokbuild": true,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     },
     {
@@ -229,7 +289,22 @@
         "codex": true,
         "gemini": false,
         "grokbuild": true,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     },
     {
@@ -248,7 +323,22 @@
         "codex": true,
         "gemini": false,
         "grokbuild": true,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     },
     {
@@ -270,7 +360,22 @@
         "codex": true,
         "gemini": false,
         "grokbuild": true,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     },
     {
@@ -292,7 +397,22 @@
         "codex": false,
         "gemini": false,
         "grokbuild": false,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     },
     {
@@ -311,7 +431,22 @@
         "codex": false,
         "gemini": false,
         "grokbuild": false,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     },
     {
@@ -331,7 +466,22 @@
         "codex": false,
         "gemini": false,
         "grokbuild": false,
-        "agy": false
+        "opencode": false,
+        "openclaw": false,
+        "hermes": false,
+        "pi": false,
+        "mcode": false,
+        "kimi": false,
+        "dsh": false,
+        "agy": false,
+        "omp": false,
+        "copilot": false,
+        "workbuddy": false,
+        "codebuddy": false,
+        "zcode": false,
+        "qoder": false,
+        "droid": false,
+        "windsurf": false
       }
     }
   ],
@@ -357,6 +507,7 @@
         "workbuddy",
         "codebuddy",
         "zcode",
+        "qoder",
         "droid",
         "windsurf"
       ]
@@ -379,6 +530,7 @@
         "workbuddy",
         "codebuddy",
         "zcode",
+        "qoder",
         "droid",
         "windsurf",
         "grokbuild",
@@ -401,6 +553,7 @@
         "claude-desktop",
         "codex",
         "zcode",
+        "qoder",
         "droid",
         "windsurf",
         "gemini",
@@ -435,6 +588,7 @@
         "workbuddy",
         "codebuddy",
         "zcode",
+        "qoder",
         "droid",
         "windsurf",
         "claude-desktop",

@@ -44,8 +44,34 @@ const withJson = async <T>(request: Request): Promise<T> => {
 const success = <T>(payload: T) => HttpResponse.json(payload as any);
 
 export const handlers = [
+  http.post("http://tauri.local/get_qoder_auth_status", () =>
+    HttpResponse.json({ installed: true, loggedIn: false }),
+  ),
   http.post(`${TAURI_ENDPOINT}/fetch_models_dev`, () =>
     success(JSON.stringify({})),
+  ),
+  http.post(`${TAURI_ENDPOINT}/fetch_modelinfo_dev`, () =>
+    success({
+      models: JSON.stringify({ object: "list", data: [] }),
+      vendors: JSON.stringify({ object: "list", data: [] }),
+    }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/record_models_dev_sync_result`, () =>
+    success(0),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_models_dev_sync_config`, () =>
+    success({
+      configPath: "C:/Users/test/.cc-switch/model-pricing.json",
+      config: {
+        source: "models.dev",
+        autoSyncEnabled: true,
+        includeCommonModels: true,
+        selectedModelKeys: [],
+        excludedCommonModelKeys: [],
+        lastSyncAt: null,
+        lastSyncError: null,
+      },
+    }),
   ),
   http.post(`${TAURI_ENDPOINT}/get_migration_result`, () => success(false)),
   http.post(`${TAURI_ENDPOINT}/get_skills_migration_result`, () =>
@@ -574,6 +600,7 @@ export const handlers = [
       });
     },
   ),
+  http.post(`${TAURI_ENDPOINT}/open_prompt_folder`, () => success(true)),
   http.post(`${TAURI_ENDPOINT}/get_claude_desktop_status`, () =>
     success({
       supported: true,
@@ -585,13 +612,24 @@ export const handlers = [
       gatewayTokenConfigured: false,
     }),
   ),
+  http.post(`${TAURI_ENDPOINT}/get_agy_admin_gateway_path`, () =>
+    success(null),
+  ),
+
   http.post(`${TAURI_ENDPOINT}/get_agy_desktop_status`, () =>
     success({
       supported: true,
       installed: false,
       version: null,
       installPath: null,
-      dataDirExists: false,
+    }),
+  ),
+  http.post(`${TAURI_ENDPOINT}/get_dsh_desktop_status`, () =>
+    success({
+      supported: true,
+      installed: false,
+      version: null,
+      installPath: null,
     }),
   ),
   http.post(`${TAURI_ENDPOINT}/get_hermes_memory`, async ({ request }) => {
@@ -670,6 +708,7 @@ export const handlers = [
       signedIn: false,
       expired: false,
       issuer: null,
+      grantFingerprint: null,
       profile: null,
       wallets: [],
       bonusWallets: [],
@@ -680,6 +719,8 @@ export const handlers = [
   ),
   http.post(`${TAURI_ENDPOINT}/workbuddy_account_live_state`, () =>
     success({
+      edition: "cn",
+      installed: true,
       running: false,
       signedIn: false,
       recognized: false,

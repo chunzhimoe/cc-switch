@@ -73,6 +73,7 @@ pub mod session_usage_devin;
 pub mod session_usage_droid;
 pub mod session_usage_kimi;
 pub mod session_usage_mcode;
+pub mod session_usage_qoder;
 
 pub mod session_usage_agy;
 pub mod session_usage_dsh;

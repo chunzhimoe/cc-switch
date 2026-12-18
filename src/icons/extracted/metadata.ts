@@ -455,6 +455,13 @@ export const iconMetadata: Record<string, IconMetadata> = {
     keywords: ["zcode", "z.ai", "zhipu", "glm", "agent", "coding"],
     defaultColor: "#7C3AED",
   },
+  qoder: {
+    name: "qoder",
+    displayName: "Qoder",
+    category: "ai-provider",
+    keywords: ["qoder", "qodercli", "alibaba", "agent", "coding"],
+    defaultColor: "currentColor",
+  },
   teamorouter: {
     name: "teamorouter",
     displayName: "TeamoRouter",
@@ -828,6 +835,14 @@ export const iconMetadata: Record<string, IconMetadata> = {
     category: "ai-provider",
     keywords: ["chatglm", "glm"],
     defaultColor: "#0F62FE",
+  },
+  openkodo: {
+    name: "openkodo",
+    displayName: "OpenKodo",
+    category: "ai-provider",
+    shape: "tile",
+    keywords: ["openkodo", "open kodo", "kodo", "aggregator", "gateway"],
+    defaultColor: "currentColor",
   },
   openrouter: {
     name: "openrouter",
@@ -1214,6 +1229,13 @@ export const iconMetadata: Record<string, IconMetadata> = {
     category: "ai-provider",
     shape: "tile",
     keywords: ["modelflare", "model flare", "aggregator", "gateway", "relay"],
+    defaultColor: "currentColor",
+  },
+  modelgo: {
+    name: "modelgo",
+    displayName: "ModelGo",
+    category: "ai-provider",
+    keywords: ["modelgo", "model go", "aggregator", "gateway"],
     defaultColor: "currentColor",
   },
   dit: {
