@@ -1,0 +1,26 @@
+{
+  "version": "4.0.62",
+  "items": [
+    {
+      "type": "improve",
+      "zh": "家庭组用量改按逐次调用记账，新旧版本重复上报不再重复计数",
+      "zh-TW": "家庭組用量改按逐次呼叫記帳，新舊版本重複上報不再重複計數",
+      "en": "Family usage is recorded per call; duplicate reports across versions no longer double count",
+      "ja": "家庭グループの使用量は呼び出し単位で記録され、重複集計されなくなりました"
+    },
+    {
+      "type": "new",
+      "zh": "认不出账号的调用列为未识别，可在网页仪表盘归并",
+      "zh-TW": "認不出帳號的呼叫列為未識別，可在網頁儀表板歸併",
+      "en": "Calls with unrecognized accounts are listed as unattributed and can be assigned in the web dashboard",
+      "ja": "アカウントを識別できない呼び出しは未帰属として表示され、ダッシュボードで割り当て可能"
+    },
+    {
+      "type": "new",
+      "zh": "家庭组视图新增设备在线状态和未统计用量",
+      "zh-TW": "家庭組檢視新增裝置在線狀態和未統計用量",
+      "en": "Family view now shows device status and untracked usage",
+      "ja": "家庭ビューにデバイスの状態と未集計の使用量を表示"
+    }
+  ]
+}
