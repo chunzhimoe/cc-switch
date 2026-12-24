@@ -406,6 +406,28 @@ impl Database {
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
 
+        // Device-local agy state: rows are keyed by rowid insertion order and
+        // must never travel through WebDAV/S3 sync (see backup.rs skip/preserve lists).
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS agy_signin_timeline (
+                started_at INTEGER NOT NULL,
+                last_seen INTEGER NOT NULL,
+                account TEXT
+            )",
+            [],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS agy_family_sent_calls (
+                target TEXT NOT NULL,
+                request_id TEXT NOT NULL,
+                fingerprint TEXT NOT NULL,
+                PRIMARY KEY (target, request_id)
+            )",
+            [],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+
         // 19. Profiles 表（全应用共享的项目实体，payload 按 app 分槽快照
         //     供应商/MCP/Skills/Prompt；各应用分组的 current 标记在 settings 表）
         conn.execute(

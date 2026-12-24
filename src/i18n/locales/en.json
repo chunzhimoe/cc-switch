@@ -3270,6 +3270,22 @@
         "title": "Hourly activity",
         "empty": "No hourly activity in this range",
         "fallback": "session estimate"
+      },
+      "untracked": {
+        "title": "Untracked",
+        "gemini": "Gemini",
+        "thirdParty": "Claude / GPT"
+      },
+      "devices": {
+        "title": "Devices",
+        "offline": "offline",
+        "legacyVersion": "legacy"
+      },
+      "unattributed": {
+        "title": "Unattributed calls",
+        "requests": "{{count}} requests",
+        "assignedTo": "assigned to {{account}}",
+        "hint": "Assign it to a member account on the web dashboard"
       }
     },
     "agyAccountBar": {

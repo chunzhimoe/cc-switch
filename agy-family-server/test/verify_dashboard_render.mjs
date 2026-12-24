@@ -47,6 +47,14 @@ for (const [id, session, part, model, cost, deltas] of [
 ]) {
   insert.run(id, id, iso(now - 300).slice(0, 10), session, part, model, cost, deltas, now - 400, now - 300);
 }
+// New dashboard blocks: a device heartbeat, one unattributed call and a plan for untracked maths.
+setup.prepare(`INSERT INTO devices (member_id, device_id, member_name, device_name, os, client_version, problem, seen_at)
+  VALUES ('noot', 'dev-1', 'noot', 'Nootbook', 'macos', '9.9', '', ?)`).run(now - 60);
+setup.prepare(`INSERT INTO usage_calls (member_id, call_id, member_name, account_key, device_id, device_name, ts, date_utc, session_id, model, pool, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, total_cost_usd, updated_at)
+  VALUES ('ethan', ?, 'ethan', '', 'dev-2', 'Ethan PC', ?, ?, 'u1', 'Gemini 3.8 Flash', 'gemini', 100, 50, 0, 0, 1.5, ?)`)
+  .run("ab".repeat(32), now - 200, iso(now - 200).slice(0, 10), now - 200);
+setup.prepare("INSERT INTO settings (key, value) VALUES ('quota', ?)")
+  .run(JSON.stringify({ plan: "ultra20", proBaseUsd: { gemini: 120, third_party: null } }));
 setup.close();
 
 const server = spawn(process.execPath, ["server/node-server.mjs"], {
@@ -99,6 +107,12 @@ try {
   assert(legendColors.length >= 3, "allocation strips missing", legendColors);
   const poolBadges = Array.from(document.querySelectorAll("#sessionRows .pool-badge")).map((node) => node.textContent);
   assert(poolBadges.includes("Gemini") && !poolBadges.includes("Claude / GPT"), "session pool badges mismatch (Claude cycle reset)", poolBadges);
+  const deviceText = document.querySelector("#deviceRows").textContent;
+  assert(deviceText.includes("Nootbook") && deviceText.includes("9.9"), "device row missing", deviceText);
+  const unattributedText = document.querySelector("#unattributedList").textContent;
+  assert(unattributedText.includes("ethan") && unattributedText.includes("$1.50"), "unattributed row missing", unattributedText);
+  const untrackedText = document.querySelector("#untrackedCards").textContent;
+  assert(untrackedText.includes("未统计") && untrackedText.includes("$"), "untracked cards missing", untrackedText);
   dom.window.close();
   console.log("dashboard-render-passed", JSON.stringify({ cards: cards.length, memberColors: dotColors }));
 } catch (error) {

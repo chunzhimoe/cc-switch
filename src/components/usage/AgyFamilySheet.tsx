@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Notice } from "@/components/ui/notice";
 import {
   defaultAgyFamilyConfig,
   type AgyFamilyConfig,
@@ -402,6 +403,9 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
           ) : null}
           {tab === "overview" ? (
             <>
+              {status?.problem ? (
+                <Notice tone="warning" title={status.problem} />
+              ) : null}
               {!configured ? (
                 <section className="flex flex-col items-start gap-3 rounded-panel border border-dashed border-border-strong p-5">
                   <h3 className="m-0 text-strong font-semibold text-fg-1">
@@ -659,6 +663,38 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                             {t("usage.agyFamily.quota.empty")}
                           </p>
                         )}
+                        {(summary.untracked ?? []).some(
+                          (pool) => pool.untrackedUsd != null,
+                        ) ? (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {(summary.untracked ?? [])
+                              .filter((pool) => pool.untrackedUsd != null)
+                              .map((pool) => (
+                                <div
+                                  key={pool.pool}
+                                  className="rounded-panel border border-dashed border-border-strong p-3"
+                                >
+                                  <div className="flex items-center justify-between gap-3">
+                                    <span className="text-body font-medium text-fg-1">
+                                      {t("usage.agyFamily.untracked.title")}
+                                      {" · "}
+                                      {pool.pool === "third_party"
+                                        ? t(
+                                            "usage.agyFamily.untracked.thirdParty",
+                                          )
+                                        : t("usage.agyFamily.untracked.gemini")}
+                                    </span>
+                                    <span className="text-caption tabular-nums text-fg-2">
+                                      {formatUsd(pool.untrackedUsd ?? 0)}
+                                      {pool.untrackedPct != null
+                                        ? ` · ${pool.untrackedPct.toFixed(1)}%`
+                                        : ""}
+                                    </span>
+                                  </div>
+                                </div>
+                              ))}
+                          </div>
+                        ) : null}
                       </section>
 
                       <section className="grid gap-3 sm:grid-cols-4">
@@ -958,6 +994,94 @@ export function AgyFamilySheet({ open, onOpenChange }: AgyFamilySheetProps) {
                           </table>
                         </div>
                       </section>
+
+                      {(summary.devices ?? []).length > 0 ? (
+                        <section className="flex flex-col gap-2">
+                          <h3 className={settingsGroupTitleClass}>
+                            {t("usage.agyFamily.devices.title")}
+                          </h3>
+                          <div className="flex flex-col gap-1 rounded-panel border border-border p-2">
+                            {(summary.devices ?? []).map((device) => {
+                              const offline =
+                                device.seenAt > 0 &&
+                                Date.now() / 1000 - device.seenAt > 900;
+                              return (
+                                <div
+                                  key={`${device.memberId}:${device.deviceId}`}
+                                  className="flex items-center gap-2 px-1 py-0.5 text-caption"
+                                >
+                                  <span
+                                    className={cn(
+                                      "h-2 w-2 shrink-0 rounded-full",
+                                      offline ? "bg-destructive" : "bg-action",
+                                    )}
+                                  />
+                                  <span className="font-medium text-fg-1">
+                                    {device.memberName}
+                                  </span>
+                                  <span className="truncate text-fg-2">
+                                    {device.deviceName || device.deviceId}
+                                  </span>
+                                  <span className="shrink-0 text-fg-2">
+                                    {device.clientVersion ||
+                                      t(
+                                        "usage.agyFamily.devices.legacyVersion",
+                                      )}
+                                  </span>
+                                  <span className="ml-auto shrink-0 text-fg-2">
+                                    {offline
+                                      ? `${t("usage.agyFamily.devices.offline")} · `
+                                      : ""}
+                                    {formatUnixDateTime(device.seenAt)}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      ) : null}
+
+                      {(summary.unattributed ?? []).length > 0 ? (
+                        <section className="flex flex-col gap-2">
+                          <h3 className={settingsGroupTitleClass}>
+                            {t("usage.agyFamily.unattributed.title")}
+                          </h3>
+                          <div className="flex flex-col gap-1 rounded-panel border border-border p-2">
+                            {(summary.unattributed ?? []).map((entry) => (
+                              <div
+                                key={entry.memberId}
+                                className="flex items-center gap-2 px-1 py-0.5 text-caption"
+                              >
+                                <span className="font-medium text-fg-1">
+                                  {entry.memberName}
+                                </span>
+                                <span className="text-fg-2">
+                                  {t("usage.agyFamily.unattributed.requests", {
+                                    count: entry.requestCount,
+                                  })}
+                                </span>
+                                <span className="tabular-nums text-fg-1">
+                                  {formatUsd(entry.totalCostUsd)}
+                                </span>
+                                {entry.assignedTo ? (
+                                  <span className="truncate text-fg-2">
+                                    {t(
+                                      "usage.agyFamily.unattributed.assignedTo",
+                                      { account: entry.assignedTo },
+                                    )}
+                                  </span>
+                                ) : null}
+                                <span className="ml-auto shrink-0 text-fg-2">
+                                  {formatUnixDateTime(entry.lastSeenAt)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          <p className="m-0 text-caption text-fg-2">
+                            {t("usage.agyFamily.unattributed.hint")}
+                          </p>
+                        </section>
+                      ) : null}
 
                       <section className="flex flex-col gap-2">
                         <div className="flex items-center justify-between gap-3">

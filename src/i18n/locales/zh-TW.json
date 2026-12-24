@@ -3270,6 +3270,22 @@
         "title": "時段活躍分布",
         "empty": "目前範圍暫無時段活躍記錄",
         "fallback": "工作階段推算"
+      },
+      "untracked": {
+        "title": "未統計",
+        "gemini": "Gemini",
+        "thirdParty": "Claude / GPT"
+      },
+      "devices": {
+        "title": "裝置狀態",
+        "offline": "離線",
+        "legacyVersion": "舊版"
+      },
+      "unattributed": {
+        "title": "未識別帳號",
+        "requests": "{{count}} 次呼叫",
+        "assignedTo": "已歸入 {{account}}",
+        "hint": "在網頁儀表板中把它歸併到成員帳號"
       }
     },
     "agyAccountBar": {

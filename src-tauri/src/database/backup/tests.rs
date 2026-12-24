@@ -2623,3 +2623,59 @@ fn maintenance_prunes_logs_even_when_backup_destination_is_invalid() -> Result<(
     assert_eq!((logs, rollups), (0, 1));
     Ok(())
 }
+
+#[test]
+#[serial]
+fn sync_import_preserves_device_local_agy_tables() -> Result<(), AppError> {
+    let _test_home = TestHomeGuard::new();
+    let remote_db = Database::memory()?;
+    let remote_sql = remote_db.export_sql_string_for_sync()?;
+    let seeded_db = Database::memory()?;
+    {
+        let conn = crate::database::lock_conn!(seeded_db.conn);
+        conn.execute(
+            "INSERT INTO agy_signin_timeline (started_at, last_seen, account) VALUES (100, 160, 'agy-timeline-test-account@x')",
+            [],
+        )?;
+        conn.execute(
+            "INSERT INTO agy_family_sent_calls (target, request_id, fingerprint) VALUES ('sentcall-target-x', 'sentcall-request-x', 'sentcall-fp-x')",
+            [],
+        )?;
+    }
+    let exported = seeded_db.export_sql_string_for_sync()?;
+    assert!(
+        !exported.contains("agy-timeline-test-account@x")
+            && !exported.contains("sentcall-target-x"),
+        "device-local agy rows must not appear in the exported SQL"
+    );
+
+    let local_db = Database::memory()?;
+    {
+        let conn = crate::database::lock_conn!(local_db.conn);
+        conn.execute(
+            "INSERT INTO agy_signin_timeline (started_at, last_seen, account) VALUES (100, 160, 'agy-timeline-test-account@x')",
+            [],
+        )?;
+        conn.execute(
+            "INSERT INTO agy_family_sent_calls (target, request_id, fingerprint) VALUES ('sentcall-target-x', 'sentcall-request-x', 'sentcall-fp-x')",
+            [],
+        )?;
+    }
+    local_db
+        .import_sql_string_inner_with_hook(&remote_sql, super::SYNC_PRESERVE_TABLES, || Ok(()))?;
+
+    let conn = crate::database::lock_conn!(local_db.conn);
+    let counts: (i64, i64) = conn.query_row(
+        "SELECT
+            (SELECT COUNT(*) FROM agy_signin_timeline WHERE account = 'agy-timeline-test-account@x'),
+            (SELECT COUNT(*) FROM agy_family_sent_calls WHERE target = 'sentcall-target-x' AND request_id = 'sentcall-request-x')",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    assert_eq!(
+        counts,
+        (1, 1),
+        "device-local agy rows must survive a sync import"
+    );
+    Ok(())
+}

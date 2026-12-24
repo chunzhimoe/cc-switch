@@ -139,6 +139,54 @@ function migrateSqliteSchema(database) {
 migrateSqliteSchema(db);
 db.exec(fs.readFileSync(path.join(ROOT, "schema.sql"), "utf8"));
 
+function backfillUsageSources(database) {
+  const keys = database.prepare(`SELECT member_id, date_utc, session_id FROM usage_slices
+    UNION
+    SELECT member_id, date_utc, session_id FROM usage_calls`).all();
+  const counts = database.prepare(`SELECT
+    (SELECT COUNT(*) FROM usage_calls WHERE member_id = ? AND date_utc = ? AND session_id = ?) AS calls_count,
+    COALESCE((SELECT SUM(request_count) FROM usage_slices WHERE member_id = ? AND date_utc = ? AND session_id = ? AND slice_part != ''), 0) AS split_count,
+    COALESCE((SELECT SUM(request_count) FROM usage_slices WHERE member_id = ? AND date_utc = ? AND session_id = ? AND slice_part = ''), 0) AS legacy_count`);
+  const write = database.prepare(`INSERT INTO usage_sources (member_id, date_utc, session_id, source)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(member_id, date_utc, session_id) DO NOTHING`);
+  for (const key of keys) {
+    const args = [key.member_id, key.date_utc, key.session_id];
+    const row = counts.get(...args, ...args, ...args);
+    const calls = Number(row.calls_count || 0);
+    const split = Number(row.split_count || 0);
+    const legacy = Number(row.legacy_count || 0);
+    if (!calls && !split && !legacy) continue;
+    const source = calls >= split && calls >= legacy ? "calls" : split >= legacy ? "split" : "legacy";
+    write.run(key.member_id, key.date_utc, key.session_id, source);
+  }
+}
+
+backfillUsageSources(db);
+
+// Members that only ever reported through legacy clients have no devices row, so without
+// seeding they would be invisible exactly while they are offline. Their last report time is
+// the best available approximation of when the device was last seen.
+function seedDefaultDevices(database) {
+  database.exec(`INSERT INTO devices (member_id, device_id, member_name, device_name, os, client_version, problem, seen_at)
+    SELECT activity.member_id, 'default', activity.member_name, '', '', '', '', activity.seen_at
+    FROM (
+      SELECT member_id, MAX(member_name) AS member_name, MAX(seen_at) AS seen_at
+      FROM (
+        SELECT member_id, member_name, MAX(captured_at) AS seen_at FROM quota_snapshots GROUP BY member_id
+        UNION ALL
+        SELECT member_id, member_name, MAX(updated_at) AS seen_at FROM usage_slices GROUP BY member_id
+        UNION ALL
+        SELECT member_id, member_name, MAX(updated_at) AS seen_at FROM usage_hourly GROUP BY member_id
+      )
+      GROUP BY member_id
+    ) activity
+    WHERE NOT EXISTS (SELECT 1 FROM devices d WHERE d.member_id = activity.member_id)
+    ON CONFLICT(member_id, device_id) DO NOTHING;`);
+}
+
+seedDefaultDevices(db);
+
 function normalizeParam(value) {
   if (value === undefined) return null;
   if (typeof value === "boolean") return value ? 1 : 0;

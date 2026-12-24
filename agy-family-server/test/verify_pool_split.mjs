@@ -183,9 +183,9 @@ try {
   assert(result.status === 200, "report failed", result.data);
   const db = new DatabaseSync(dbPath);
   const legacyMix = db.prepare("SELECT COUNT(*) AS n FROM usage_slices WHERE session_id = 'mix' AND slice_part = ''").get().n;
-  assert(legacyMix === 0, "legacy mixed row should be replaced by per-pool rows");
+  assert(legacyMix === 1, "legacy mixed row should be retained while source selection excludes it");
   const parts = db.prepare("SELECT slice_part FROM usage_slices WHERE session_id = 'mix' ORDER BY slice_part").all().map((row) => row.slice_part);
-  assert(JSON.stringify(parts) === '["gemini","third_party"]', "per-pool rows missing", parts);
+  assert(JSON.stringify(parts) === '["","gemini","third_party"]', "legacy and per-pool rows missing", parts);
   db.close();
 
   result = await api("/api/summary?range=current_week&memberId=a");
@@ -237,7 +237,7 @@ try {
   const db3 = new DatabaseSync(dbPath);
   const remaining = db3.prepare("SELECT COUNT(*) AS n FROM usage_slices WHERE account_key = 'old@x'").get().n;
   db3.close();
-  assert(remaining === 0, "finished-cycle data should be pruned at the reset", remaining);
+  assert(remaining === 1, "finished-cycle usage should be retained at the reset", remaining);
 
   // --- Dashboard: script parses and every member gets a distinct color. ---
   const html = await (await fetch(base + "/", { headers: headers() })).text();

@@ -26,6 +26,55 @@ export interface AgyFamilyStatus {
   lastQuotaSampleAt: number | null;
   currentLiveAccount: string | null;
   knownLocalAccounts: string[];
+  problem: string | null;
+  unattributedCount: number;
+  unattributedCostUsd: number;
+}
+
+export interface FamilyDeviceStatus {
+  memberId: string;
+  memberName: string;
+  deviceId: string;
+  deviceName: string;
+  os: string;
+  clientVersion: string;
+  problem: string;
+  seenAt: number;
+  lastUsageAt: number | null;
+}
+
+export interface FamilyUnattributedUsage {
+  memberId: string;
+  memberName: string;
+  requestCount: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  assignedTo: string | null;
+}
+
+export interface FamilyUntrackedPool {
+  pool: string;
+  tierName: string | null;
+  capacityUsd: number | null;
+  usedUsd: number | null;
+  trackedUsd: number;
+  untrackedUsd: number | null;
+  untrackedPct: number | null;
+}
+
+export interface FamilyQuotaSettings {
+  plan: "" | "pro" | "ultra5" | "ultra20" | string;
+  proBaseUsd: {
+    gemini: number | null;
+    third_party: number | null;
+  };
+}
+
+export interface FamilyCapacityEstimate {
+  gemini: number | null;
+  third_party: number | null;
 }
 
 export interface FamilyTotals {
@@ -143,6 +192,11 @@ export interface FamilySummary {
   latestQuota: FamilyLatestQuota | null;
   timeline?: SummaryTimelineBucket[];
   rangeQuotaDelta?: RangeQuotaDeltaTier[];
+  devices?: FamilyDeviceStatus[];
+  unattributed?: FamilyUnattributedUsage[];
+  untracked?: FamilyUntrackedPool[];
+  quotaSettings?: FamilyQuotaSettings;
+  capacityEstimate?: FamilyCapacityEstimate;
 }
 
 export interface AgyFamilyAlert {

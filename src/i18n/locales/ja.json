@@ -3270,6 +3270,22 @@
         "title": "時間帯別アクティビティ",
         "empty": "この範囲には時間帯別の記録がありません",
         "fallback": "セッション推定"
+      },
+      "untracked": {
+        "title": "未集計",
+        "gemini": "Gemini",
+        "thirdParty": "Claude / GPT"
+      },
+      "devices": {
+        "title": "デバイス状態",
+        "offline": "オフライン",
+        "legacyVersion": "旧版"
+      },
+      "unattributed": {
+        "title": "未識別アカウント",
+        "requests": "{{count}} 件のリクエスト",
+        "assignedTo": "{{account}} に割り当て済み",
+        "hint": "Web ダッシュボードでメンバーアカウントに割り当てます"
       }
     },
     "agyAccountBar": {

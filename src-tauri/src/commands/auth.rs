@@ -1,5 +1,7 @@
 use tauri::State;
 
+use std::sync::Arc;
+
 use crate::app_config::AppType;
 use crate::commands::agy_account::{AgyAccountState, LoginSurface};
 use crate::commands::claude_account::ClaudeAccountState;
@@ -85,6 +87,24 @@ pub struct ManagedAuthDeviceCodeResponse {
     /// 或 `desktop`（Antigravity 桌面端登录）。前端按它切换提示文案与操作按钮。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub login_surface: Option<String>,
+}
+
+async fn record_agy_signin(db: Arc<crate::database::Database>, context: &'static str) {
+    let joined = tokio::task::spawn_blocking(move || {
+        crate::services::agy_signin_timeline::observe(
+            &db,
+            chrono::Utc::now().timestamp(),
+            crate::services::agy_account::current_live_account_key_blocking(),
+        )
+    })
+    .await;
+    match joined {
+        Err(join_error) => {
+            log::warn!("agy sign-in timeline task after {context} failed: {join_error}")
+        }
+        Ok(Err(error)) => log::warn!("agy sign-in timeline write after {context} failed: {error}"),
+        Ok(Ok(())) => {}
+    }
 }
 
 fn ensure_auth_provider(auth_provider: &str) -> Result<&'static str, String> {
@@ -564,6 +584,9 @@ pub async fn auth_poll_for_account(
             let Some(account) = agy_state.0.poll_login(&device_code).await? else {
                 return Ok(None);
             };
+            // Adding an account does not necessarily make it the live login, so the timeline
+            // records what is actually live now, not the account that was just polled.
+            record_agy_signin(app_state.db.clone(), "login").await;
             let current = agy_state
                 .0
                 .status()
@@ -1039,6 +1062,13 @@ pub async fn auth_set_default_account(
             tauri::async_runtime::spawn_blocking(move || {
                 let provider_changed = agy_direct::switch_account(&state, &accounts, &account_id)
                     .map_err(|e| e.to_string())?;
+                if let Err(error) = crate::services::agy_signin_timeline::observe(
+                    &state.db,
+                    chrono::Utc::now().timestamp(),
+                    crate::services::agy_account::current_live_account_key_blocking(),
+                ) {
+                    log::warn!("agy sign-in timeline write after account switch failed: {error}");
+                }
                 if provider_changed {
                     crate::tray::refresh_tray_menu(&handle);
                 }
@@ -1118,6 +1148,9 @@ pub async fn auth_logout(
         }
         _ => unreachable!(),
     };
+    if result.is_ok() && auth_provider == AUTH_PROVIDER_AGY_OAUTH {
+        record_agy_signin(app_state.db.clone(), "logout").await;
+    }
     crate::tray::schedule_tray_status_check(&app);
     // Credentials may already be removed even if refreshing the live client failed.
     if let Some(app_type) =

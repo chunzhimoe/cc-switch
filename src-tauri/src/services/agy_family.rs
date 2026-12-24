@@ -351,6 +351,113 @@ pub struct FamilyReportPayload {
     pub slices: Vec<FamilyUsageSlice>,
     pub hourly_buckets: Vec<FamilyHourlyBucket>,
     pub quota_snapshot: Option<FamilyQuotaSnapshot>,
+    #[serde(default)]
+    pub device_id: String,
+    #[serde(default)]
+    pub device_name: String,
+    #[serde(default)]
+    pub os: String,
+    #[serde(default)]
+    pub client_version: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FamilyCall {
+    pub id: String,
+    pub ts: i64,
+    pub account_key: Option<String>,
+    pub session_id: String,
+    pub model: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub cache_creation_tokens: u64,
+    pub total_cost_usd: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CallsUploadPayload {
+    member_id: String,
+    member_name: String,
+    device_id: String,
+    device_name: String,
+    os: String,
+    client_version: String,
+    problem: Option<String>,
+    sent_at: i64,
+    calls: Vec<FamilyCall>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CallsUploadResponse {
+    ok: bool,
+    #[allow(dead_code)]
+    accepted_calls: u32,
+    #[allow(dead_code)]
+    rejected_calls: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FamilyDeviceStatus {
+    pub member_id: String,
+    pub member_name: String,
+    pub device_id: String,
+    pub device_name: String,
+    pub os: String,
+    pub client_version: String,
+    pub problem: String,
+    pub seen_at: i64,
+    pub last_usage_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FamilyUnattributedUsage {
+    pub member_id: String,
+    pub member_name: String,
+    pub request_count: u64,
+    pub total_tokens: u64,
+    pub total_cost_usd: f64,
+    pub first_seen_at: i64,
+    pub last_seen_at: i64,
+    pub assigned_to: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FamilyUntrackedPool {
+    pub pool: String,
+    pub tier_name: Option<String>,
+    pub capacity_usd: Option<f64>,
+    pub used_usd: Option<f64>,
+    pub tracked_usd: f64,
+    pub untracked_usd: Option<f64>,
+    pub untracked_pct: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FamilyQuotaProBase {
+    pub gemini: Option<f64>,
+    pub third_party: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FamilyQuotaSettings {
+    pub plan: String,
+    pub pro_base_usd: FamilyQuotaProBase,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FamilyCapacityEstimate {
+    pub gemini: Option<f64>,
+    pub third_party: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -444,6 +551,11 @@ pub struct FamilySummary {
     pub latest_quota: Option<FamilyLatestQuota>,
     pub timeline: Vec<SummaryTimelineBucket>,
     pub range_quota_delta: Option<Vec<RangeQuotaDeltaTier>>,
+    pub devices: Vec<FamilyDeviceStatus>,
+    pub unattributed: Vec<FamilyUnattributedUsage>,
+    pub untracked: Vec<FamilyUntrackedPool>,
+    pub quota_settings: FamilyQuotaSettings,
+    pub capacity_estimate: FamilyCapacityEstimate,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -588,6 +700,12 @@ pub struct AgyFamilyStatus {
     pub last_quota_sample_at: Option<i64>,
     pub current_live_account: Option<String>,
     pub known_local_accounts: Vec<String>,
+    #[serde(default)]
+    pub problem: Option<String>,
+    #[serde(default)]
+    pub unattributed_count: u64,
+    #[serde(default)]
+    pub unattributed_cost_usd: f64,
 }
 
 fn json_or_default<T>(raw: Option<String>) -> T
@@ -1681,6 +1799,431 @@ pub async fn fetch_summary(
     read_json_response(response).await
 }
 
+// ─── Per-call upload ─────────────────────────────────────────
+
+const CALLS_BATCH_SIZE: usize = 500;
+const UNATTRIBUTED_PROBLEM_DAYS: i64 = 7;
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DeviceMetadata {
+    pub device_id: String,
+    pub device_name: String,
+    pub os: String,
+    pub client_version: String,
+}
+
+pub(crate) fn device_metadata() -> Result<DeviceMetadata, AppError> {
+    Ok(DeviceMetadata {
+        device_id: family_device_id()?,
+        device_name: crate::services::sync_protocol::detect_system_device_name()
+            .unwrap_or_else(|| "Unknown Device".to_string()),
+        os: std::env::consts::OS.to_string(),
+        client_version: env!("CARGO_PKG_VERSION").to_string(),
+    })
+}
+
+/// Random per-device id persisted in the device-local store, never in the exportable settings.
+/// A failing read or write is an error: silently regenerating would spawn a new device on the
+/// dashboard every run.
+fn family_device_id() -> Result<String, AppError> {
+    let path = crate::live::engine::DeviceStore::for_device().file("agy-family-device-id");
+    match std::fs::read_to_string(&path) {
+        Ok(existing) => {
+            let trimmed = existing.trim();
+            if !trimmed.is_empty() {
+                return Ok(trimmed.chars().take(80).collect());
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(source) => {
+            return Err(AppError::Io {
+                path: path.to_string_lossy().into_owned(),
+                source,
+            })
+        }
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| AppError::Io {
+            path: parent.to_string_lossy().into_owned(),
+            source,
+        })?;
+    }
+    crate::config::atomic_write_private(&path, id.as_bytes())?;
+    Ok(id)
+}
+
+fn calls_target(config: &AgyFamilyConfig) -> String {
+    format!("{}\u{1f}{}", config.server_url, config.member_id)
+}
+
+/// Session ids whose transcript/database lives under an API-key profile root: those rows are
+/// attributed to the key profile's own provider and never join family reporting.
+pub(crate) fn key_profile_session_ids_in(root: &std::path::Path) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return ids;
+    };
+    for entry in entries.flatten() {
+        let base = entry.path().join("antigravity-cli");
+        if let Ok(brain) = std::fs::read_dir(base.join("brain")) {
+            for child in brain.flatten() {
+                if child.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    if let Ok(name) = child.file_name().into_string() {
+                        ids.insert(name);
+                    }
+                }
+            }
+        }
+        if let Ok(conversations) = std::fs::read_dir(base.join("conversations")) {
+            for child in conversations.flatten() {
+                let path = child.path();
+                if path.extension().is_some_and(|ext| ext == "db") {
+                    if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
+                        ids.insert(stem.to_string());
+                    }
+                }
+            }
+        }
+    }
+    ids
+}
+
+fn key_profile_session_ids() -> HashSet<String> {
+    key_profile_session_ids_in(&crate::agy_config::key_profiles_root())
+}
+
+fn call_fingerprint(call: &FamilyCall) -> String {
+    format!(
+        "{}:{}:{}:{}:{:.6}:{}:{}",
+        call.input_tokens,
+        call.output_tokens,
+        call.cache_read_tokens,
+        call.cache_creation_tokens,
+        call.total_cost_usd,
+        call.model,
+        call.account_key.as_deref().unwrap_or("")
+    )
+}
+
+/// One row of proxy_request_logs as a family call, with fresh-input token semantics.
+fn collect_family_calls(
+    db: &Database,
+    tracked_accounts: &[String],
+    lookback_days: i64,
+    key_profile_sessions: &HashSet<String>,
+) -> Result<Vec<(String, FamilyCall)>, AppError> {
+    let cutoff = now_secs() - lookback_days * 86400;
+    let fresh = crate::services::sql_helpers::fresh_input_sql("l");
+    let conn = lock_conn!(db.conn);
+    let mut stmt = conn.prepare(&format!(
+        "SELECT l.request_id, l.created_at,
+                COALESCE(NULLIF(l.session_id, ''), l.request_id) AS session_id,
+                COALESCE(NULLIF(l.model, ''), 'unknown') AS model,
+                COALESCE({fresh}, 0) AS input_tokens,
+                COALESCE(l.output_tokens, 0) AS output_tokens,
+                COALESCE(l.cache_read_tokens, 0) AS cache_read_tokens,
+                COALESCE(l.cache_creation_tokens, 0) AS cache_creation_tokens,
+                COALESCE(CAST(l.total_cost_usd AS REAL), 0.0) AS total_cost_usd,
+                l.provider_id
+         FROM proxy_request_logs l
+         WHERE l.app_type = 'agy' AND l.data_source = 'agy_session' AND l.created_at >= ?1
+           AND (l.request_model IS NULL OR l.request_model NOT LIKE 'ccs-%')"
+    ))?;
+    let rows = stmt.query_map(params![cutoff], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+            row.get::<_, i64>(4)?.max(0) as u64,
+            row.get::<_, i64>(5)?.max(0) as u64,
+            row.get::<_, i64>(6)?.max(0) as u64,
+            row.get::<_, i64>(7)?.max(0) as u64,
+            row.get::<_, f64>(8)?,
+            row.get::<_, String>(9)?,
+        ))
+    })?;
+    let mut calls = Vec::new();
+    for row in rows {
+        let (
+            request_id,
+            ts,
+            session_id,
+            model,
+            input_tokens,
+            output_tokens,
+            cache_read_tokens,
+            cache_creation_tokens,
+            total_cost_usd,
+            provider_id,
+        ) = row?;
+        if key_profile_sessions.contains(&session_id) {
+            continue;
+        }
+        let account_key = if provider_id == "_agy_session" {
+            None
+        } else {
+            let Some(key) = agy_account::parse_agy_account_provider_id(&provider_id) else {
+                continue;
+            };
+            let key = key.to_string();
+            if !tracked_accounts.contains(&key) {
+                continue;
+            }
+            Some(key)
+        };
+        let call = FamilyCall {
+            id: crate::services::sync_protocol::sha256_hex(request_id.as_bytes()),
+            ts,
+            account_key,
+            session_id,
+            model,
+            input_tokens,
+            output_tokens,
+            cache_read_tokens,
+            cache_creation_tokens,
+            total_cost_usd,
+        };
+        calls.push((request_id, call));
+    }
+    Ok(calls)
+}
+
+/// Collect the request_id + call pairs whose fingerprint changed since the last successful
+/// upload, pruning ledger rows whose request no longer exists locally.
+fn collect_pending_calls(
+    db: &Database,
+    config: &AgyFamilyConfig,
+    force: bool,
+) -> Result<Vec<(String, FamilyCall)>, AppError> {
+    let target = calls_target(config);
+    let key_profile_sessions = key_profile_session_ids();
+    let all = collect_family_calls(
+        db,
+        &config.tracked_accounts,
+        LOOKBACK_DAYS,
+        &key_profile_sessions,
+    )?;
+    let conn = lock_conn!(db.conn);
+    let mut ledger: HashMap<String, String> = HashMap::new();
+    {
+        let mut stmt = conn.prepare(
+            "SELECT request_id, fingerprint FROM agy_family_sent_calls WHERE target = ?1",
+        )?;
+        let rows = stmt.query_map(params![target], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        for row in rows {
+            let (request_id, fingerprint) = row?;
+            ledger.insert(request_id, fingerprint);
+        }
+    }
+    let mut all_fingerprints = HashMap::new();
+    let mut pending = Vec::new();
+    for (request_id, call) in &all {
+        let fingerprint = call_fingerprint(call);
+        all_fingerprints.insert(request_id.clone(), fingerprint.clone());
+        if force || ledger.get(request_id) != Some(&fingerprint) {
+            pending.push((request_id.clone(), call.clone()));
+        }
+    }
+    // Drop ledger rows whose request no longer exists locally, in one transaction: a batch
+    // of per-row autocommits would pay one fsync per row.
+    let mut stale = Vec::new();
+    for request_id in ledger.keys() {
+        if !all_fingerprints.contains_key(request_id) {
+            stale.push(request_id.clone());
+        }
+    }
+    if !stale.is_empty() {
+        let tx = conn
+            .unchecked_transaction()
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        for request_id in stale {
+            tx.execute(
+                "DELETE FROM agy_family_sent_calls WHERE target = ?1 AND request_id = ?2",
+                params![target, request_id],
+            )
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        }
+        tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
+    }
+    Ok(pending)
+}
+
+fn mark_calls_sent(
+    db: &Database,
+    config: &AgyFamilyConfig,
+    sent: &[(String, FamilyCall)],
+) -> Result<(), AppError> {
+    let target = calls_target(config);
+    let conn = lock_conn!(db.conn);
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| AppError::Database(e.to_string()))?;
+    for (request_id, call) in sent {
+        tx.execute(
+            "INSERT INTO agy_family_sent_calls (target, request_id, fingerprint)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT (target, request_id) DO UPDATE SET fingerprint = excluded.fingerprint",
+            params![target, request_id, call_fingerprint(call)],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+    }
+    tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
+    Ok(())
+}
+
+async fn post_calls(
+    config: &AgyFamilyConfig,
+    payload: &CallsUploadPayload,
+) -> Result<CallsUploadResponse, AppError> {
+    let url = server_url(config, "/api/calls");
+    let mut request = crate::proxy::http_client::get_for_url(&url)
+        .post(&url)
+        .timeout(Duration::from_secs(HTTP_TIMEOUT_SECS))
+        .json(payload);
+    if !config.api_key.is_empty() {
+        request = request.bearer_auth(&config.api_key);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| AppError::Message(format!("family calls request failed: {error}")))?;
+    read_json_response(response).await
+}
+
+/// Upload pending per-call rows in batches of 500, marking the local ledger only after a
+/// successful batch. Always posts at least once so the server sees a device heartbeat.
+async fn upload_family_calls(
+    db: &Arc<Database>,
+    config: &AgyFamilyConfig,
+    device: &DeviceMetadata,
+    problem: Option<&str>,
+    force: bool,
+) -> Result<u32, AppError> {
+    let collect_db = db.clone();
+    let collect_config = config.clone();
+    let pending = tauri::async_runtime::spawn_blocking(move || {
+        collect_pending_calls(&collect_db, &collect_config, force)
+    })
+    .await
+    .map_err(|error| AppError::Message(format!("family calls query task failed: {error}")))??;
+    let mut uploaded = 0u32;
+    let build_payload = |calls: Vec<FamilyCall>| CallsUploadPayload {
+        member_id: config.member_id.clone(),
+        member_name: config.member_name.clone(),
+        device_id: device.device_id.clone(),
+        device_name: device.device_name.clone(),
+        os: device.os.clone(),
+        client_version: device.client_version.clone(),
+        problem: problem.map(str::to_string),
+        sent_at: now_secs(),
+        calls,
+    };
+    if pending.is_empty() {
+        post_calls(config, &build_payload(Vec::new())).await?;
+        return Ok(0);
+    }
+    for chunk in pending.chunks(CALLS_BATCH_SIZE) {
+        let calls = chunk
+            .iter()
+            .map(|(_, call)| call.clone())
+            .collect::<Vec<_>>();
+        let response = post_calls(config, &build_payload(calls)).await?;
+        if !response.ok {
+            return Err(AppError::Message(
+                "family server rejected the calls batch".into(),
+            ));
+        }
+        let mark_db = db.clone();
+        let mark_config = config.clone();
+        let sent = chunk.to_vec();
+        tauri::async_runtime::spawn_blocking(move || {
+            mark_calls_sent(&mark_db, &mark_config, &sent)
+        })
+        .await
+        .map_err(|error| {
+            AppError::Message(format!("family calls ledger task failed: {error}"))
+        })??;
+        uploaded += chunk.len() as u32;
+    }
+    Ok(uploaded)
+}
+
+/// Count and cost of rows still stored under `_agy_session` in the last `days` days.
+fn count_unattributed_calls(
+    db: &Database,
+    days: i64,
+    key_profile_sessions: &HashSet<String>,
+) -> Result<(u64, f64), AppError> {
+    let cutoff = now_secs() - days * 86400;
+    let conn = lock_conn!(db.conn);
+    let mut stmt = conn.prepare(
+        "SELECT COALESCE(NULLIF(l.session_id, ''), l.request_id) AS session_id,
+                COALESCE(CAST(l.total_cost_usd AS REAL), 0.0) AS total_cost_usd
+         FROM proxy_request_logs l
+         WHERE l.app_type = 'agy' AND l.data_source = 'agy_session'
+           AND l.provider_id = '_agy_session' AND l.created_at >= ?1
+           AND (l.request_model IS NULL OR l.request_model NOT LIKE 'ccs-%')",
+    )?;
+    let rows = stmt.query_map(params![cutoff], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+    })?;
+    let mut count = 0u64;
+    let mut cost = 0.0;
+    for row in rows {
+        let (session_id, row_cost) = row?;
+        if key_profile_sessions.contains(&session_id) {
+            continue;
+        }
+        count += 1;
+        cost += row_cost;
+    }
+    Ok((count, cost))
+}
+
+/// Problem string for the family config: unresolved live login, untracked live account or
+/// unattributed calls in the last week. Also returns the raw unattributed count and cost.
+pub(crate) fn family_problem_state(
+    db: &Database,
+    config: &AgyFamilyConfig,
+    live_account: Option<&str>,
+) -> Result<(Option<String>, u64, f64), AppError> {
+    if !config.enabled || config.incomplete_reason().is_some() {
+        return Ok((None, 0, 0.0));
+    }
+    let key_profile_sessions = key_profile_session_ids();
+    let (count, cost) =
+        count_unattributed_calls(db, UNATTRIBUTED_PROBLEM_DAYS, &key_profile_sessions)?;
+    let mut problems = Vec::new();
+    match live_account {
+        None => problems.push("无法识别当前登录的 Google 账号".to_string()),
+        // Uploaded to the shared dashboard, so the untracked account itself stays private.
+        Some(account)
+            if !config
+                .tracked_accounts
+                .iter()
+                .any(|tracked| tracked == account) =>
+        {
+            problems.push("当前登录的 Google 账号未纳入家庭组统计".to_string());
+        }
+        _ => {}
+    }
+    if count > 0 {
+        problems.push(format!(
+            "近 7 天有 {count} 次调用未能识别账号（约 ${cost:.2}）"
+        ));
+    }
+    let problem = if problems.is_empty() {
+        None
+    } else {
+        Some(problems.join("；"))
+    };
+    Ok((problem, count, cost))
+}
+
 fn empty_sync_report() -> AgyFamilySyncReport {
     AgyFamilySyncReport {
         ok: true,
@@ -1841,6 +2384,66 @@ pub async fn report_and_check_alerts(
     let (slices_by_account, hourly_by_account, collect_errors) = collected;
     report.errors.extend(collect_errors);
 
+    // Without a durable device id the per-call upload would register a new device every run,
+    // so it is skipped entirely; the legacy report falls back to the pre-device-id shape.
+    let (device, device_id_ok) = match device_metadata() {
+        Ok(device) => (device, true),
+        Err(error) => {
+            report.errors.push(error.to_string());
+            (
+                DeviceMetadata {
+                    device_id: "default".to_string(),
+                    device_name: crate::services::sync_protocol::detect_system_device_name()
+                        .unwrap_or_else(|| "Unknown Device".to_string()),
+                    os: std::env::consts::OS.to_string(),
+                    client_version: env!("CARGO_PKG_VERSION").to_string(),
+                },
+                false,
+            )
+        }
+    };
+    let problem_db = db.clone();
+    let problem_config = config.clone();
+    let problem_live = live_account.clone();
+    let problem_state = tauri::async_runtime::spawn_blocking(move || {
+        family_problem_state(&problem_db, &problem_config, problem_live.as_deref())
+    })
+    .await
+    .map_err(|error| AppError::Message(format!("family problem task failed: {error}")));
+    let problem = match problem_state {
+        Ok(Ok((problem, _, _))) => problem,
+        Ok(Err(error)) => {
+            report.errors.push(error.to_string());
+            None
+        }
+        Err(error) => {
+            report.errors.push(error.to_string());
+            None
+        }
+    };
+
+    // Per-call rows go up before the aggregate report so the server-side summaries
+    // already include them. Old servers without /api/calls still get the legacy report.
+    if device_id_ok {
+        match upload_family_calls(
+            &db,
+            &config,
+            &device,
+            problem.as_deref(),
+            force_quota_sample,
+        )
+        .await
+        {
+            Ok(_) => {}
+            Err(AppError::HttpStatus { status: 404, .. }) => {
+                report
+                    .errors
+                    .push("家庭组服务端版本过旧，请先更新服务端".to_string());
+            }
+            Err(error) => report.errors.push(error.to_string()),
+        }
+    }
+
     for (account_key, slices) in slices_by_account {
         let hourly_buckets = hourly_by_account
             .iter()
@@ -1886,6 +2489,10 @@ pub async fn report_and_check_alerts(
             } else {
                 None
             },
+            device_id: device.device_id.clone(),
+            device_name: device.device_name.clone(),
+            os: device.os.clone(),
+            client_version: device.client_version.clone(),
         };
         match post_report(&config, &payload).await {
             Ok(response) => {
@@ -3116,5 +3723,251 @@ mod tests {
         let json = serde_json::to_value(config).unwrap();
         assert!(json.get("serverUrl").is_some());
         assert_eq!(json["lowQuotaRemainingPct"], json!(20.0));
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_call_row(
+        db: &Database,
+        request_id: &str,
+        provider: &str,
+        session: &str,
+        request_model: Option<&str>,
+        input_tokens: i64,
+        total_cost: &str,
+        created_at: i64,
+    ) {
+        let conn = db.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO proxy_request_logs (
+                request_id, provider_id, app_type, model, request_model, input_tokens, output_tokens,
+                cache_read_tokens, cache_creation_tokens, input_token_semantics,
+                total_cost_usd, latency_ms, status_code, session_id, created_at, data_source
+             ) VALUES (?1, ?2, 'agy', 'gemini', ?3, ?4, 10, 0, 0, 2, ?5, 100, 200, ?6, ?7, 'agy_session')",
+            params![request_id, provider, request_model, input_tokens, total_cost, session, created_at],
+        )
+        .unwrap();
+    }
+
+    fn test_family_config() -> AgyFamilyConfig {
+        AgyFamilyConfig {
+            enabled: true,
+            server_url: "https://family.example".into(),
+            member_id: "member-a".into(),
+            tracked_accounts: vec!["family@gmail.com".into()],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn collect_family_calls_selects_tracked_and_unattributed_only() {
+        let db = Database::memory().unwrap();
+        let now = now_secs();
+        insert_call_row(
+            &db,
+            "r-tracked",
+            "_agy_account:family@gmail.com",
+            "s1",
+            None,
+            100,
+            "0.01",
+            now,
+        );
+        insert_call_row(
+            &db,
+            "r-unattributed",
+            "_agy_session",
+            "s2",
+            None,
+            200,
+            "0.02",
+            now,
+        );
+        insert_call_row(
+            &db,
+            "r-untracked",
+            "_agy_account:personal@gmail.com",
+            "s3",
+            None,
+            300,
+            "0.03",
+            now,
+        );
+        insert_call_row(
+            &db,
+            "r-keyprofile",
+            "_agy_session",
+            "s-key",
+            None,
+            400,
+            "0.04",
+            now,
+        );
+        insert_call_row(
+            &db,
+            "r-stack",
+            "_agy_session",
+            "s5",
+            Some("ccs-work--deepseek-chat"),
+            500,
+            "0.05",
+            now,
+        );
+        insert_call_row(
+            &db,
+            "r-old",
+            "_agy_account:family@gmail.com",
+            "s6",
+            None,
+            600,
+            "0.06",
+            now - 40 * 86400,
+        );
+        let key_profiles = HashSet::from(["s-key".to_string()]);
+        let calls = collect_family_calls(
+            &db,
+            &["family@gmail.com".to_string()],
+            LOOKBACK_DAYS,
+            &key_profiles,
+        )
+        .unwrap();
+        let by_request: HashMap<_, _> = calls.into_iter().collect();
+        let tracked = by_request.get("r-tracked").expect("tracked call");
+        assert_eq!(tracked.account_key.as_deref(), Some("family@gmail.com"));
+        assert_eq!(tracked.input_tokens, 100);
+        assert!((tracked.total_cost_usd - 0.01).abs() < 1e-9);
+        assert_eq!(tracked.id.len(), 64);
+        assert!(tracked.id.chars().all(|c| c.is_ascii_hexdigit()));
+        let unattributed = by_request.get("r-unattributed").expect("unattributed call");
+        assert_eq!(unattributed.account_key, None);
+        assert!(!by_request.contains_key("r-untracked"));
+        assert!(!by_request.contains_key("r-keyprofile"));
+        assert!(!by_request.contains_key("r-stack"));
+        assert!(!by_request.contains_key("r-old"));
+    }
+
+    #[test]
+    fn collect_pending_calls_diffs_against_the_ledger() {
+        let db = Database::memory().unwrap();
+        let now = now_secs();
+        let config = test_family_config();
+        insert_call_row(
+            &db,
+            "r1",
+            "_agy_account:family@gmail.com",
+            "s1",
+            None,
+            100,
+            "0.01",
+            now,
+        );
+        insert_call_row(
+            &db,
+            "r2",
+            "_agy_account:family@gmail.com",
+            "s2",
+            None,
+            200,
+            "0.02",
+            now,
+        );
+
+        let first = collect_pending_calls(&db, &config, false).unwrap();
+        assert_eq!(first.len(), 2);
+        // Nothing was marked as sent yet: a second collect still returns everything.
+        let second = collect_pending_calls(&db, &config, false).unwrap();
+        assert_eq!(second.len(), 2);
+
+        mark_calls_sent(&db, &config, &first).unwrap();
+        let after_mark = collect_pending_calls(&db, &config, false).unwrap();
+        assert!(after_mark.is_empty());
+
+        // A counter correction changes the fingerprint and makes the row pending again.
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute(
+                "UPDATE proxy_request_logs SET input_tokens = 150 WHERE request_id = 'r1'",
+                [],
+            )
+            .unwrap();
+        }
+        let resent = collect_pending_calls(&db, &config, false).unwrap();
+        assert_eq!(resent.len(), 1);
+        assert_eq!(resent[0].0, "r1");
+        assert_eq!(resent[0].1.input_tokens, 150);
+
+        // Forced sync resends everything.
+        let forced = collect_pending_calls(&db, &config, true).unwrap();
+        assert_eq!(forced.len(), 2);
+    }
+
+    #[test]
+    fn collect_pending_calls_drops_ledger_rows_for_vanished_requests() {
+        let db = Database::memory().unwrap();
+        let now = now_secs();
+        let config = test_family_config();
+        insert_call_row(
+            &db,
+            "r1",
+            "_agy_account:family@gmail.com",
+            "s1",
+            None,
+            100,
+            "0.01",
+            now,
+        );
+        let first = collect_pending_calls(&db, &config, false).unwrap();
+        mark_calls_sent(&db, &config, &first).unwrap();
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute("DELETE FROM proxy_request_logs WHERE request_id = 'r1'", [])
+                .unwrap();
+        }
+        collect_pending_calls(&db, &config, false).unwrap();
+        let conn = db.conn.lock().unwrap();
+        let remaining: i64 = conn
+            .query_row("SELECT COUNT(*) FROM agy_family_sent_calls", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(remaining, 0);
+    }
+
+    #[test]
+    fn family_problem_state_reports_untracked_live_and_unattributed() {
+        let db = Database::memory().unwrap();
+        let now = now_secs();
+        let config = test_family_config();
+        insert_call_row(&db, "r1", "_agy_session", "s1", None, 100, "0.50", now);
+        insert_call_row(
+            &db,
+            "r2",
+            "_agy_session",
+            "s2",
+            Some("ccs-x--y"),
+            100,
+            "9.99",
+            now,
+        );
+        let (problem, count, cost) =
+            family_problem_state(&db, &config, Some("other@gmail.com")).unwrap();
+        assert_eq!(count, 1);
+        assert!((cost - 0.50).abs() < 1e-9);
+        let problem = problem.expect("problem");
+        assert!(problem.contains("未纳入"));
+        assert!(!problem.contains("other@gmail.com"));
+        assert!(problem.contains("1 次调用"));
+
+        let (problem, _, _) = family_problem_state(&db, &config, Some("family@gmail.com")).unwrap();
+        let problem = problem.expect("unattributed problem remains");
+        assert!(!problem.contains("未纳入"));
+        assert!(problem.contains("1 次调用"));
+
+        let (problem, _, _) = family_problem_state(&db, &config, None).unwrap();
+        assert!(problem.unwrap().contains("无法识别"));
+
+        let disabled = AgyFamilyConfig::default();
+        let (problem, count, cost) =
+            family_problem_state(&db, &disabled, Some("family@gmail.com")).unwrap();
+        assert_eq!((problem, count, cost), (None, 0, 0.0));
     }
 }

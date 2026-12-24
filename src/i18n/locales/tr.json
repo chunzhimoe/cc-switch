@@ -3183,6 +3183,22 @@
         "title": "Saatlik etkinlik",
         "empty": "Bu aralıkta saatlik etkinlik kaydı yok",
         "fallback": "oturum tahmini"
+      },
+      "untracked": {
+        "title": "İzlenmeyen",
+        "gemini": "Gemini",
+        "thirdParty": "Claude / GPT"
+      },
+      "devices": {
+        "title": "Cihazlar",
+        "offline": "çevrimdışı",
+        "legacyVersion": "eski sürüm"
+      },
+      "unattributed": {
+        "title": "Tanımlanamayan çağrılar",
+        "requests": "{{count}} istek",
+        "assignedTo": "{{account}} hesabına atandı",
+        "hint": "Web panosunda bir üye hesabına atayın"
       }
     },
     "agyAccountBar": {

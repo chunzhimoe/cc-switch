@@ -3270,6 +3270,22 @@
         "title": "时段活跃分布",
         "empty": "当前范围暂无时段活跃记录",
         "fallback": "会话推算"
+      },
+      "untracked": {
+        "title": "未统计",
+        "gemini": "Gemini",
+        "thirdParty": "Claude / GPT"
+      },
+      "devices": {
+        "title": "设备状态",
+        "offline": "离线",
+        "legacyVersion": "旧版"
+      },
+      "unattributed": {
+        "title": "未识别账号",
+        "requests": "{{count}} 次调用",
+        "assignedTo": "已归入 {{account}}",
+        "hint": "在网页仪表盘中把它归并到成员账号"
       }
     },
     "agyAccountBar": {

@@ -30,6 +30,14 @@ struct AgySyncCursorUpdate<'a> {
     native_state: &'a str,
 }
 
+/// How rows of a scan are attributed: pinned to one provider, or resolved per row from the
+/// sign-in timeline by the row's own timestamp.
+#[derive(Clone, Copy)]
+pub(crate) enum Attribution<'a> {
+    Fixed(&'a str),
+    Timeline,
+}
+
 #[cfg(test)]
 pub(crate) fn sync_agy_usage(db: &Database) -> Result<SessionSyncResult, AppError> {
     sync_agy_usage_with_cursors(db, &crate::services::session_usage::load_sync_cursors(db)?)
@@ -39,6 +47,12 @@ pub(crate) fn sync_agy_usage_with_cursors(
     db: &Database,
     cursors: &crate::services::session_usage::SyncCursors,
 ) -> Result<SessionSyncResult, AppError> {
+    let live_account = crate::services::agy_account::current_live_account_key_blocking();
+    crate::services::agy_signin_timeline::observe(
+        db,
+        chrono::Utc::now().timestamp(),
+        live_account,
+    )?;
     let mut files = agy::transcript_files();
     // Prefer the transcript and its companion database when both exist.
     let mut seen: HashSet<_> = files.iter().map(|(session, _)| session.clone()).collect();
@@ -47,11 +61,7 @@ pub(crate) fn sync_agy_usage_with_cursors(
             .into_iter()
             .filter(|(session, _)| seen.insert(session.clone())),
     );
-    sync_agy_usage_from_files_with_provider(db, files, cursors, || {
-        crate::services::agy_account::current_live_account_key_blocking()
-            .map(|key| crate::services::agy_account::agy_account_provider_id(&key))
-            .unwrap_or_else(|| "_agy_session".to_string())
-    })
+    sync_agy_usage_from_files_with_provider(db, files, cursors, Attribution::Timeline)
 }
 
 #[cfg(test)]
@@ -72,21 +82,25 @@ fn sync_agy_usage_from_files_with_cursors(
     files: Vec<(String, PathBuf)>,
     cursors: &crate::services::session_usage::SyncCursors,
 ) -> Result<SessionSyncResult, AppError> {
-    sync_agy_usage_from_files_with_provider(db, files, cursors, || "_agy_session".to_string())
+    sync_agy_usage_from_files_with_provider(db, files, cursors, Attribution::Fixed("_agy_session"))
 }
 
 fn sync_agy_usage_from_files_with_provider(
     db: &Database,
     files: Vec<(String, PathBuf)>,
     cursors: &crate::services::session_usage::SyncCursors,
-    mut resolve_official_provider: impl FnMut() -> String,
+    attribution: Attribution<'_>,
 ) -> Result<SessionSyncResult, AppError> {
     let mut result = SessionSyncResult::default();
     if files.is_empty() {
         return Ok(result);
     }
     let key_profiles_root = crate::config::get_app_config_dir().join("agy");
-    let mut official_provider: Option<String> = None;
+    let signin_timeline = if matches!(attribution, Attribution::Timeline) {
+        crate::services::agy_signin_timeline::load(db)?
+    } else {
+        Vec::new()
+    };
     for (session_id, path) in files {
         result.files_scanned += 1;
         let cursor_key = format!("agy:{}", path.to_string_lossy());
@@ -152,14 +166,12 @@ fn sync_agy_usage_from_files_with_provider(
             size,
             native_state: &parser_state,
         });
-        let provider_id = if path.starts_with(&key_profiles_root) {
-            "_agy_session".to_string()
-        } else if let Some(cached) = &official_provider {
-            cached.clone()
+        // API-key profiles never resolve through the sign-in timeline: their rows keep the
+        // legacy session provider whatever account was live.
+        let file_attribution = if path.starts_with(&key_profiles_root) {
+            Attribution::Fixed("_agy_session")
         } else {
-            let resolved = resolve_official_provider();
-            official_provider = Some(resolved.clone());
-            resolved
+            attribution
         };
         match import_records_with_cursor_and_provider(
             db,
@@ -167,7 +179,8 @@ fn sync_agy_usage_from_files_with_provider(
             &rows,
             transcript,
             &recovered,
-            &provider_id,
+            file_attribution,
+            &signin_timeline,
             sync_cursor,
         ) {
             Ok((imported, skipped)) => {
@@ -317,7 +330,8 @@ fn import_records_with_cursor(
         rows,
         transcript,
         recovered,
-        "_agy_session",
+        Attribution::Fixed("_agy_session"),
+        &[],
         sync_cursor,
     )
 }
@@ -329,7 +343,8 @@ fn import_records_with_cursor_and_provider(
     rows: &[Value],
     transcript: Option<&Path>,
     recovered: &[native_models::RecoveredStep],
-    official_provider_id: &str,
+    attribution: Attribution<'_>,
+    signin_timeline: &[crate::services::agy_signin_timeline::SigninTimelineEntry],
     sync_cursor: Option<AgySyncCursorUpdate<'_>>,
 ) -> Result<(u32, u32), AppError> {
     // step_index 顺序决定模型归属：先按顺序扫一遍切换事件，再给每个响应打上当时的模型。
@@ -530,7 +545,20 @@ fn import_records_with_cursor_and_provider(
                     .cloned()
                     .unwrap_or_else(|| "_agy_session".to_string()),
             ),
-            _ => (model.clone(), official_provider_id.to_string()),
+            _ => {
+                let provider = match attribution {
+                    Attribution::Timeline => {
+                        crate::services::agy_signin_timeline::account_at_entries(
+                            signin_timeline,
+                            created_at,
+                        )
+                        .map(crate::services::agy_account::agy_account_provider_id)
+                        .unwrap_or_else(|| "_agy_session".to_string())
+                    }
+                    Attribution::Fixed(fixed) => fixed.to_string(),
+                };
+                (model.clone(), provider)
+            }
         };
         let model = crate::live::project::agy::split_effort_marker(&model)
             .map_or(model.clone(), |(base, _)| base.to_string());
@@ -1349,7 +1377,8 @@ mod tests {
                 &rows,
                 None,
                 &[],
-                "_agy_account:alice@gmail.com",
+                Attribution::Fixed("_agy_account:alice@gmail.com"),
+                &[],
                 None,
             )
             .unwrap(),
@@ -1387,7 +1416,8 @@ mod tests {
             &alice_rows,
             None,
             &[],
-            "_agy_account:alice@gmail.com",
+            Attribution::Fixed("_agy_account:alice@gmail.com"),
+            &[],
             None,
         )
         .unwrap();
@@ -1397,7 +1427,8 @@ mod tests {
             &bob_rows,
             None,
             &[],
-            "_agy_account:bob@gmail.com",
+            Attribution::Fixed("_agy_account:bob@gmail.com"),
+            &[],
             None,
         )
         .unwrap();
@@ -1409,7 +1440,8 @@ mod tests {
             &alice_rows,
             None,
             &[],
-            "_agy_account:bob@gmail.com",
+            Attribution::Fixed("_agy_account:bob@gmail.com"),
+            &[],
             None,
         )
         .unwrap();
@@ -1426,6 +1458,60 @@ mod tests {
             vec![
                 "_agy_account:alice@gmail.com".to_string(),
                 "_agy_account:bob@gmail.com".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn per_row_attribution_follows_the_signin_timeline() {
+        let db = Database::memory().unwrap();
+        let entries = vec![
+            crate::services::agy_signin_timeline::SigninTimelineEntry {
+                from: 1000,
+                last_seen: 1500,
+                account: Some("alice@gmail.com".to_string()),
+            },
+            crate::services::agy_signin_timeline::SigninTimelineEntry {
+                from: 2000,
+                last_seen: 2500,
+                account: Some("bob@gmail.com".to_string()),
+            },
+        ];
+        let rows = vec![
+            json!({"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"1970-01-01T00:20:00Z","model":"gemini-4-argon","input_tokens":100,"output_tokens":7}),
+            json!({"step_index":2,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"1970-01-01T00:35:00Z","model":"gemini-4-argon","input_tokens":200,"output_tokens":8}),
+            json!({"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"1970-01-01T00:50:00Z","model":"gemini-4-argon","input_tokens":300,"output_tokens":9}),
+        ];
+        assert_eq!(
+            import_records_with_cursor_and_provider(
+                &db,
+                "switch-session",
+                &rows,
+                None,
+                &[],
+                Attribution::Timeline,
+                &entries,
+                None,
+            )
+            .unwrap(),
+            (3, 0)
+        );
+        let conn = db.conn.lock().unwrap();
+        let got = conn
+            .prepare("SELECT provider_id FROM proxy_request_logs ORDER BY request_id")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            got,
+            vec![
+                // 1200s is inside Alice's entry, 2100s inside Bob's, 3000s after the
+                // last entry and therefore attributed to the most recent login.
+                "_agy_account:alice@gmail.com".to_string(),
+                "_agy_account:bob@gmail.com".to_string(),
+                "_agy_account:bob@gmail.com".to_string(),
             ]
         );
     }
@@ -1448,7 +1534,23 @@ mod tests {
         std::fs::write(&official_file, format!("{row}\n")).unwrap();
 
         let db = Database::memory().unwrap();
-        let mut resolutions = 0;
+        // Rows without a created_at land before the first timeline entry, so they take
+        // the first observed login; key-profile files still stay on the legacy provider.
+        let entries = vec![crate::services::agy_signin_timeline::SigninTimelineEntry {
+            from: 100,
+            last_seen: 200,
+            account: Some("alice@gmail.com".to_string()),
+        }];
+        {
+            let conn = db.conn.lock().unwrap();
+            for entry in &entries {
+                conn.execute(
+                    "INSERT INTO agy_signin_timeline (started_at, last_seen, account) VALUES (?1, ?2, ?3)",
+                    rusqlite::params![entry.from, entry.last_seen, entry.account],
+                )
+                .unwrap();
+            }
+        }
         let result = sync_agy_usage_from_files_with_provider(
             &db,
             vec![
@@ -1456,14 +1558,10 @@ mod tests {
                 ("official-session".into(), official_file),
             ],
             &crate::services::session_usage::load_sync_cursors(&db).unwrap(),
-            || {
-                resolutions += 1;
-                "_agy_account:alice@gmail.com".to_string()
-            },
+            Attribution::Timeline,
         )
         .unwrap();
         assert_eq!(result.imported, 2);
-        assert_eq!(resolutions, 1);
         let conn = db.conn.lock().unwrap();
         let got = conn
             .prepare("SELECT request_id, provider_id FROM proxy_request_logs ORDER BY request_id")

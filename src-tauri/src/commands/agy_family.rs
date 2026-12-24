@@ -28,13 +28,20 @@ pub async fn get_agy_family_status(state: State<'_, AppState>) -> Result<AgyFami
     run_db_query(&state, |db| {
         let config = agy_family::load_config(db)?;
         let quota_state = agy_family::load_state(db)?;
+        let current_live_account =
+            crate::services::agy_account::current_live_account_key_blocking();
+        let (problem, unattributed_count, unattributed_cost_usd) =
+            agy_family::family_problem_state(db, &config, current_live_account.as_deref())?;
         Ok(AgyFamilyStatus {
             config,
             last_report_at: quota_state.last_report_at,
             last_report_error: quota_state.last_report_error,
             last_quota_sample_at: quota_state.last_quota_sample_at,
-            current_live_account: crate::services::agy_account::current_live_account_key_blocking(),
+            current_live_account,
             known_local_accounts: agy_family::known_local_agy_accounts(db),
+            problem,
+            unattributed_count,
+            unattributed_cost_usd,
         })
     })
     .await

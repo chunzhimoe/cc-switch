@@ -1,5 +1,6 @@
 pub mod agy_account;
 pub mod agy_family;
+pub mod agy_signin_timeline;
 pub mod auto_sync;
 pub mod backup_storage;
 pub mod balance;

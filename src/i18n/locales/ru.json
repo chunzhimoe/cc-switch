@@ -3269,6 +3269,22 @@
         "title": "Активность по часам",
         "empty": "Нет почасовой активности в этом диапазоне",
         "fallback": "оценка по сессии"
+      },
+      "untracked": {
+        "title": "Не учтено",
+        "gemini": "Gemini",
+        "thirdParty": "Claude / GPT"
+      },
+      "devices": {
+        "title": "Устройства",
+        "offline": "офлайн",
+        "legacyVersion": "старая версия"
+      },
+      "unattributed": {
+        "title": "Неопознанные вызовы",
+        "requests": "запросов: {{count}}",
+        "assignedTo": "отнесено к {{account}}",
+        "hint": "Привяжите к аккаунту участника в веб-панели"
       }
     },
     "agyAccountBar": {

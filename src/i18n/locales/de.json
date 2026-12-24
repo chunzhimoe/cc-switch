@@ -3270,6 +3270,22 @@
         "title": "Aktivität pro Stunde",
         "empty": "Keine stündliche Aktivität in diesem Zeitraum",
         "fallback": "Sitzungsschätzung"
+      },
+      "untracked": {
+        "title": "Nicht erfasst",
+        "gemini": "Gemini",
+        "thirdParty": "Claude / GPT"
+      },
+      "devices": {
+        "title": "Geräte",
+        "offline": "offline",
+        "legacyVersion": "alt"
+      },
+      "unattributed": {
+        "title": "Nicht zugeordnete Aufrufe",
+        "requests": "{{count}} Anfragen",
+        "assignedTo": "{{account}} zugeordnet",
+        "hint": "Im Web-Dashboard einem Mitgliedskonto zuordnen"
       }
     },
     "agyAccountBar": {

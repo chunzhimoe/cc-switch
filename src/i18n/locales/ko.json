@@ -3270,6 +3270,22 @@
         "title": "시간대별 활동",
         "empty": "이 범위에 시간대별 활동 기록이 없습니다",
         "fallback": "세션 추정"
+      },
+      "untracked": {
+        "title": "집계되지 않음",
+        "gemini": "Gemini",
+        "thirdParty": "Claude / GPT"
+      },
+      "devices": {
+        "title": "기기 상태",
+        "offline": "오프라인",
+        "legacyVersion": "구버전"
+      },
+      "unattributed": {
+        "title": "식별되지 않은 계정",
+        "requests": "요청 {{count}}건",
+        "assignedTo": "{{account}}에 할당됨",
+        "hint": "웹 대시보드에서 구성원 계정에 할당하세요"
       }
     },
     "agyAccountBar": {
