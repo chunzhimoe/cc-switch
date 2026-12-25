@@ -61,6 +61,7 @@ cc-switch 会把本机 Antigravity 会话按 UTC 日期和会话聚合成切片�
 - 逐次调用按 `(member_id, call_id)` 幂等 upsert，重发可以修正计数和费用，但空账号永远不会覆盖已识别的账号；账号为空的调用不计入家庭合计，单独列在“未识别账号”里，可以在仪表盘把它归入某个成员的账号（`POST /api/assignments`，查询时生效、可撤销）。
 - 用量切片按 `(member_id, account_key, date_utc, session_id, slice_part)` 幂等 upsert，重复上报同一切片不会重复累计。新版 cc-switch 把同一会话按额度池拆成 `slice_part = gemini` / `third_party` / `unknown`，重置当天在重置前的部分再加 `:pre` 后缀。
 - Gemini 和 Claude / GPT 是两个独立额度池，费用、会话数、会话实测额度和个人分摊分别记录（`familyTotalByPool`、成员的 `poolUsage`）。模型名无法识别的记为 `unknown`，不会被算进任何一个池；旧版客户端没有拆分的混用会话只能按其 `model` 归类。`familyTotal` 是两个池在各自周期内的合计。
+- Carbon 模型消耗额度是标价的 3 倍，所以费用按 3 倍计入合计、个人分摊、告警和“未统计”（`CARBON_QUOTA_WEIGHT`）。加权只在查询时做，库里保存的仍是原始费用，历史数据同样生效。旧版切片按该会话主要使用的模型判断；旧版小时数据不带分模型费用，混用其他模型的小时不加权。
 - 日期统一使用 UTC 的 `YYYY-MM-DD`。
 - 服务器只保存聚合后的会话切片、逐次调用的计数和配额快照，不保存 prompt、代码或会话内容。
 - “本重置周期”（current_week）中，Gemini 用量只统计 Gemini 周期内的数据，Claude / GPT 用量只统计 Claude / GPT 周期内的数据（`poolWindows`）；逐次调用按自身的精确时间戳过滤，跨越重置的会话只有重置后的部分计入。页面顶部的时间窗口跟随 Gemini 周期。

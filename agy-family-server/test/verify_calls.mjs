@@ -371,6 +371,32 @@ try {
     assert(two && two.requestCount === 5 && closeEnough(two.totalCostUsd, 5), `two-account hour miscounted for ${memberId}`, two);
   }
 
+  // Carbon drains the quota three times as fast, so its cost counts x3 from every source;
+  // an hourly bucket mixing models carries no per-model cost and stays unweighted.
+  const carbonModel = "gemini-4-carbon-high";
+  await postCalls("carboncalls", [
+    call(370, now - 300, { sessionId: "cb1", model: carbonModel, totalCostUsd: 2 }),
+    call(371, now - 290, { sessionId: "cb1", model: "gemini-4-neon-high", totalCostUsd: 5 }),
+  ]);
+  for (const range of ["all", "24h", "current_week"]) {
+    summary = await summaryFor("carboncalls", range);
+    const carbon = member(summary, "carboncalls");
+    assert(carbon && closeEnough(carbon.totalCostUsd, 11) && closeEnough(carbon.poolUsage.gemini.totalCostUsd, 11) && carbon.requestCount === 2, `carbon calls not weighted in ${range}`, carbon);
+  }
+  await reportSlices("carbonslice", [{ ...slice("carbonslice", "cb2", "gemini", 4, 2, now - 400), model: carbonModel }]);
+  summary = await summaryFor("carbonslice");
+  assert(closeEnough(member(summary, "carbonslice")?.totalCostUsd, 12), "carbon slice not weighted", summary.members);
+  await reportHourly("carbonhour", [{ ...hourlyBucket(twoHour, 2, 2), models: [carbonModel] }], { accountKey: "acct@x" });
+  await reportHourly("carbonmixed", [{ ...hourlyBucket(twoHour, 2, 2), models: [carbonModel, "gemini-4-neon-high"] }], { accountKey: "acct@x" });
+  summary = await summaryFor("carbonhour", "24h");
+  const carbonHour = member(summary, "carbonhour");
+  assert(carbonHour && closeEnough(carbonHour.totalCostUsd, 6) && closeEnough(carbonHour.poolUsage.gemini.totalCostUsd, 6), "carbon hour not weighted", carbonHour);
+  summary = await summaryFor("carbonmixed", "24h");
+  assert(closeEnough(member(summary, "carbonmixed")?.totalCostUsd, 2), "mixed hour should stay unweighted", summary.members);
+  await postCalls("carbonloose", [call(372, now - 280, { sessionId: "cb3", model: carbonModel, accountKey: null, totalCostUsd: 2 })]);
+  summary = await summaryFor("carbonloose");
+  assert(closeEnough((summary.unattributed || []).find((entry) => entry.memberId === "carbonloose")?.totalCostUsd, 6), "unattributed carbon not weighted", summary.unattributed);
+
   // A custom range cutting through an hour only counts the calls inside the exact bounds,
   // even though the full-hour comparison picked the calls candidate.
   const cutHour = Math.floor((now - 3600) / 3600) * 3600;

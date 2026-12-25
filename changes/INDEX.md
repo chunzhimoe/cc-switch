@@ -1,5 +1,6 @@
 # 修改归档
 
+- [2026-12-25 家庭组 Carbon 三倍计费](./2026-12-25_家庭组Carbon三倍计费.md) — 服务端查询时把 Carbon 费用按 3 倍计入合计与分摊，库里保留原始费用，历史同样生效；Fly 已部署，客户端无需更新。
 - [2026-12-24 家庭组逐次调用记账](./2026-12-24_家庭组逐次调用记账.md) — 家庭组改按逐次调用记账：usage_calls 幂等 upsert + usage_sources 每会话来源裁决消除升级重复计数；登录时间线设备本地表按行归属调用，空账号进“未识别账号”可归并；用量数据不再按周期删除；服务端须先于客户端部署；Fly 已部署 v6，v4.0.62 已发布（Windows/Linux），macOS 版仅本机打包安装。
 - [2026-12-18 应用更新改用 fork 发布](./2026-12-18_应用更新改用fork发布.md) — 自更新改读 fork 自己的 GitHub Releases（含 prerelease），MSI 下载走 gh.lovemoe.net 代理并核对 sha256；自动安装仅 Windows，macOS/Linux/便携版跳 fork 发布页手动下载；不再调用 Tauri updater。
 - [2026-12-18 合并上游修复 Antigravity 统一登录切号](./2026-12-18_合并上游修复Antigravity统一登录切号.md) — 合并上游 4b7132360，Antigravity 改按 Unified Google Session 槽位读写钥匙串，修复切号无效与当日用量记为 `_agy_session` 导致家庭组收不到上报；schema v32 合并上游 Qoder 与 fork Windsurf 列；低额度提醒每周期每级只弹一次；发布 v4.0.60。

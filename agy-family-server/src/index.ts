@@ -1716,6 +1716,16 @@ function modelBucket(model: string): PoolName {
   return "unknown";
 }
 
+/**
+ * Carbon drains the shared quota three times as fast as its API price suggests. The weight is
+ * applied when usage is read, so stored costs stay raw and older usage is weighted as well.
+ */
+const CARBON_QUOTA_WEIGHT = 3;
+
+function quotaCostWeight(model: string): number {
+  return /carbon/i.test(model) ? CARBON_QUOTA_WEIGHT : 1;
+}
+
 function parseModelsJson(value: unknown): string[] {
   if (typeof value !== "string") return [];
   try {
@@ -1871,6 +1881,8 @@ async function loadTimelineActivity(
           .flatMap((part) => parseModelsJson(part)),
       ),
     ).slice(0, 12);
+    // Buckets carry no per-model cost, so only an hour that used nothing but Carbon is weighted.
+    const costWeight = models.length ? Math.min(...models.map(quotaCostWeight)) : 1;
     const totals: PoolCounters = {
       requestCount: numberValue(row.request_count),
       totalTokens:
@@ -1878,7 +1890,7 @@ async function loadTimelineActivity(
         numberValue(row.output_tokens) +
         numberValue(row.cache_read_tokens) +
         numberValue(row.cache_creation_tokens),
-      totalCostUsd: numberValue(row.total_cost_usd),
+      totalCostUsd: numberValue(row.total_cost_usd) * costWeight,
     };
     // Old clients send no per-pool split, so whatever the declared splits do not cover
     // is attributed from the model names.
@@ -1892,7 +1904,7 @@ async function loadTimelineActivity(
         });
         target.requestCount += counters.requestCount;
         target.totalTokens += counters.totalTokens;
-        target.totalCostUsd += counters.totalCostUsd;
+        target.totalCostUsd += counters.totalCostUsd * costWeight;
       }
     }
     const declaredValues = Object.values(declared);
@@ -1945,7 +1957,7 @@ async function loadTimelineActivity(
       outputTokens: numberValue(row.output_tokens),
       cacheReadTokens: numberValue(row.cache_read_tokens),
       cacheCreationTokens: numberValue(row.cache_creation_tokens),
-      totalCostUsd: numberValue(row.total_cost_usd),
+      totalCostUsd: totals.totalCostUsd,
       sessionCount: numberValue(row.session_count),
       models,
       poolUsage,
@@ -2027,7 +2039,8 @@ async function loadTimelineActivity(
     const outputTokens = numberValue(row.ex_output_tokens);
     const cacheReadTokens = numberValue(row.ex_cache_read_tokens);
     const cacheCreationTokens = numberValue(row.ex_cache_creation_tokens);
-    const totalCostUsd = numberValue(row.ex_total_cost_usd);
+    const totalCostUsd =
+      numberValue(row.ex_total_cost_usd) * quotaCostWeight(String(row.model || ""));
     const storedPool = String(row.pool || "");
     const pool: PoolName =
       storedPool === "gemini" || storedPool === "third_party" || storedPool === "unknown"
@@ -2488,7 +2501,7 @@ async function loadSliceRows(
       outputTokens: numberValue(row.output_tokens),
       cacheReadTokens: numberValue(row.cache_read_tokens),
       cacheCreationTokens: numberValue(row.cache_creation_tokens),
-      totalCostUsd: numberValue(row.total_cost_usd),
+      totalCostUsd: numberValue(row.total_cost_usd) * quotaCostWeight(model),
       quotaDelta5hPct,
       quotaDeltaWeeklyPct,
       quotaDeltas,
@@ -2953,7 +2966,7 @@ async function loadUnattributedUsage(
     `SELECT c.member_id, MAX(c.member_name) AS member_name,
        COUNT(*) AS request_count,
        COALESCE(SUM(c.input_tokens + c.output_tokens + c.cache_read_tokens + c.cache_creation_tokens), 0) AS total_tokens,
-       COALESCE(SUM(c.total_cost_usd), 0) AS total_cost_usd,
+       COALESCE(SUM(c.total_cost_usd * CASE WHEN c.model LIKE '%carbon%' THEN ${CARBON_QUOTA_WEIGHT} ELSE 1 END), 0) AS total_cost_usd,
        MIN(c.ts) AS first_seen_at,
        MAX(c.ts) AS last_seen_at,
        (SELECT account_key FROM account_assignments aa WHERE aa.member_id = c.member_id) AS assigned_to
@@ -4715,7 +4728,7 @@ const HTML = `<!doctype html>
       var thirdText = data.range === "current_week" && thirdWindow && thirdWindow.windowStart
         ? " · Claude / GPT 周期：" + fmtTime(thirdWindow.windowStart) + " ~ " + (thirdWindow.windowEnd ? fmtTime(thirdWindow.windowEnd) : "新周期未开始计时")
         : "";
-      windowNode.textContent = data.windowStart && data.windowEnd ? windowLabel + fmtTime(data.windowStart) + " ~ " + fmtTime(data.windowEnd) + thirdText + (data.range === "current_week" ? baselineNote : "") + quotaDeltaText : "";
+      windowNode.textContent = data.windowStart && data.windowEnd ? windowLabel + fmtTime(data.windowStart) + " ~ " + fmtTime(data.windowEnd) + thirdText + (data.range === "current_week" ? baselineNote : "") + quotaDeltaText + " · Carbon 费用按 ${CARBON_QUOTA_WEIGHT} 倍计" : "";
       var meta = byId("ultraMeta");
       var quotaReporter = data.latestQuota ? (data.latestQuota.reportedBy || "—") : "—";
       if (data.latestQuota && data.latestQuota.deviceName) quotaReporter += "（" + data.latestQuota.deviceName + "）";
